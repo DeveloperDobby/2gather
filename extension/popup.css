@@ -196,3 +196,46 @@ button {
   font-size: 9px;
   vertical-align: middle;
 }
+
+
+.hostreq {
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 10px;
+  margin-bottom: 10px;
+}
+.hostreq-text {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.hostreq-actions {
+  display: flex;
+  gap: 8px;
+}
+.hostreq-actions button {
+  margin-top: 0;
+}
+
+.reqstatus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border-left: 3px solid var(--warn);
+  border-radius: 4px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
+.reqstatus span {
+  font-size: 12px;
+  color: var(--text);
+}
+.reqstatus button {
+  width: auto;
+  margin-top: 0;
+  padding: 4px 10px;
+  font-size: 12px;
+}

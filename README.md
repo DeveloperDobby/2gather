@@ -58,13 +58,18 @@ viewer's own browser. No video is ever shared or re-streamed.
   | `…/state` | yes | host → all (1s heartbeat) | `{ isPlaying, time, kind, live, epoch, ts }` |
   | `…/control` | no | host → all (instant) | `{ action, time, epoch, live, kind, ts }` |
   | `…/host` | yes | anyone | designated host's id |
+  | `…/hostreq` | no | member → host | `{ from, name }` (ask for control) |
+  | `…/hostresp` | no | host → member | `{ to, accepted }` (approve / deny) |
   | `…/presence/<id>` | yes | each client | display name (cleared on leave) |
 
 - **Host election is client-side and deterministic:** if the designated host
   (`…/host`) is online, they're the host; otherwise the present member with the smallest
   client id wins. The first person in a room therefore becomes host automatically, and if
-  the host leaves, the next member takes over — no coordination needed. Any member can press
-  **Take host control** to grab it.
+  the host leaves, the next member takes over — no coordination needed.
+- **Handing over control is request/approve, not a silent takeover.** A member presses
+  **Request host control**, which sends a request to the current host; the host sees a prompt
+  and chooses **Accept** or **Deny**. Only on acceptance is the requester designated as the
+  new host (via the retained `…/host` topic). Requests time out if the host doesn't respond.
 - **Members follow the host** by matching play/pause and re-seeking only when they drift
   more than ~1.5s (with a small allowance for relay latency). For **VOD** the timeline
   position is used directly; for **live** streams 2gather aligns by the absolute epoch when
@@ -107,7 +112,8 @@ it by pushing a tag (e.g. `git tag v1.1.0 && git push origin v1.1.0`) or by runn
    The popup shows the detected stream type (HLS / DASH / live) for the current tab.
 3. The first to join is the **Host**. The host presses play — everyone else follows.
 4. The host can pause and seek at any time; members re-sync automatically.
-5. To hand over control, any member can press **Take host control**.
+5. To take over, a member presses **Request host control**; the current host gets a prompt
+   and can **Accept** or **Deny**. Control only moves when the host accepts.
 
 ## Privacy & the public broker
 

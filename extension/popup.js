@@ -22,6 +22,13 @@ const el = {
   leaveBtn: $('leaveBtn'),
   roleHint: $('roleHint'),
   streamInfo: $('streamInfo'),
+  incomingReq: $('incomingReq'),
+  incomingReqText: $('incomingReqText'),
+  acceptHostBtn: $('acceptHostBtn'),
+  denyHostBtn: $('denyHostBtn'),
+  reqStatus: $('reqStatus'),
+  reqStatusText: $('reqStatusText'),
+  cancelReqBtn: $('cancelReqBtn'),
 };
 
 let activeTabId = null;
@@ -87,10 +94,27 @@ function render(status) {
     el.members.appendChild(li);
   }
 
-  el.claimBtn.disabled = status.isHost;
+  el.claimBtn.disabled = status.isHost || !!status.outgoingRequest;
+  el.claimBtn.classList.toggle('hidden', status.isHost); // host has nothing to request
   el.roleHint.textContent = status.isHost
-    ? 'You control playback. Play, pause and seek sync to everyone.'
-    : "You're following the host. Your player auto-syncs to theirs.";
+    ? 'You control playback. Play, pause and seek sync to everyone. Members can request control, and you decide whether to hand it over.'
+    : "You're following the host. Your player auto-syncs to theirs. Use Request host control to ask the host to hand over.";
+
+  // Incoming takeover request — only the host sees this and decides.
+  const incoming = status.isHost ? status.incomingRequest : null;
+  el.incomingReq.classList.toggle('hidden', !incoming);
+  if (incoming) {
+    el.incomingReqText.textContent = `${incoming.name} is requesting host control`;
+  }
+
+  // Outgoing request status / result — shown to the requester.
+  let reqText = '';
+  if (status.outgoingRequest) reqText = 'Waiting for the host to accept…';
+  else if (status.hostNotice === 'denied') reqText = 'The host declined your request.';
+  else if (status.hostNotice === 'timeout') reqText = 'No response from the host.';
+  el.reqStatus.classList.toggle('hidden', !reqText);
+  el.reqStatusText.textContent = reqText;
+  el.cancelReqBtn.textContent = status.outgoingRequest ? 'Cancel' : 'Dismiss';
 
   // Detected stream on this tab.
   if (el.streamInfo) {
@@ -126,7 +150,23 @@ el.leaveBtn.addEventListener('click', async () => {
 });
 
 el.claimBtn.addEventListener('click', async () => {
-  await sendToTab({ action: 'claimHost' });
+  const resp = await sendToTab({ action: 'requestHost' });
+  if (resp) render(resp);
+});
+
+el.acceptHostBtn.addEventListener('click', async () => {
+  const resp = await sendToTab({ action: 'respondHost', accept: true });
+  if (resp) render(resp);
+});
+
+el.denyHostBtn.addEventListener('click', async () => {
+  const resp = await sendToTab({ action: 'respondHost', accept: false });
+  if (resp) render(resp);
+});
+
+el.cancelReqBtn.addEventListener('click', async () => {
+  const resp = await sendToTab({ action: 'clearHostRequest' });
+  if (resp) render(resp);
 });
 
 // Live updates pushed by the content script.
