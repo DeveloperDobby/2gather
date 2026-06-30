@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "2gather — Netflix Watch Together",
-  "version": "1.0.0",
-  "description": "Watch Netflix in sync with friends. Everyone uses their own account; the host controls play, pause and seek for the room.",
+  "name": "2gather — Watch Together",
+  "version": "1.1.0",
+  "description": "Watch any HLS/DASH or HTML5 video in sync with friends on any site. Everyone uses their own account; the host controls play, pause and seek for the room.",
   "permissions": ["storage", "tabs"],
-  "host_permissions": ["https://www.netflix.com/*", "wss://*/*"],
+  "host_permissions": ["wss://*/*", "ws://*/*"],
   "action": {
     "default_title": "2gather",
     "default_popup": "popup.html"
@@ -15,13 +15,13 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://www.netflix.com/watch/*"],
+      "matches": ["http://*/*", "https://*/*"],
       "js": ["inject.js"],
       "run_at": "document_idle",
       "world": "MAIN"
     },
     {
-      "matches": ["https://www.netflix.com/watch/*"],
+      "matches": ["http://*/*", "https://*/*"],
       "js": ["lib/mqtt.min.js", "content.js"],
       "run_at": "document_idle",
       "world": "ISOLATED"

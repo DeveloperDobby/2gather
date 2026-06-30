@@ -21,11 +21,12 @@ const el = {
   claimBtn: $('claimBtn'),
   leaveBtn: $('leaveBtn'),
   roleHint: $('roleHint'),
+  streamInfo: $('streamInfo'),
 };
 
 let activeTabId = null;
 
-async function getNetflixTab() {
+async function getActiveTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   return tab;
 }
@@ -90,6 +91,17 @@ function render(status) {
   el.roleHint.textContent = status.isHost
     ? 'You control playback. Play, pause and seek sync to everyone.'
     : "You're following the host. Your player auto-syncs to theirs.";
+
+  // Detected stream on this tab.
+  if (el.streamInfo) {
+    const m = status.media || {};
+    if (!m.hasVideo) {
+      el.streamInfo.textContent = 'No video detected on this page yet';
+    } else {
+      const label = { hls: 'HLS', dash: 'DASH', progressive: 'Direct video', native: 'HTML5 video', none: 'No video' }[m.kind] || m.kind;
+      el.streamInfo.textContent = m.live ? `${label} · LIVE (synced by program time)` : `${label} · synced by timeline`;
+    }
+  }
 }
 
 // ---- Events ----------------------------------------------------------------
@@ -124,9 +136,9 @@ chrome.runtime.onMessage.addListener((msg) => {
 
 // ---- Init ------------------------------------------------------------------
 (async () => {
-  const tab = await getNetflixTab();
-  if (!tab || !/^https:\/\/www\.netflix\.com\/watch\//.test(tab.url || '')) {
-    showNotice('Open a Netflix title (a netflix.com/watch page) first, then reopen this popup.');
+  const tab = await getActiveTab();
+  if (!tab || !/^https?:\/\//.test(tab.url || '')) {
+    showNotice('Open the web page with the video you want to watch together, then reopen this popup.');
     el.joinView.classList.add('hidden');
     return;
   }

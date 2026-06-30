@@ -36,6 +36,7 @@ const state = {
   presence: new Map(), // clientId -> name
   connection: 'disconnected', // 'disconnected' | 'connecting' | 'connected'
   lastState: null,
+  localMedia: null, // most recent snapshot from the page bridge: {isPlaying,time,kind,live,epoch}
 };
 
 let suppressUntil = 0;
@@ -61,13 +62,18 @@ window.addEventListener('message', (e) => {
     return;
   }
 
+  // Keep the latest local media snapshot for status and sync decisions.
+  if (['play', 'pause', 'seek', 'state'].includes(d.event)) {
+    state.localMedia = { isPlaying: !!d.isPlaying, time: Number(d.time) || 0, kind: d.kind || 'native', live: !!d.live, epoch: typeof d.epoch === 'number' ? d.epoch : null };
+  }
+
   // The host's local play/pause/seek becomes a room-wide control message.
   if (['play', 'pause', 'seek'].includes(d.event)) {
     if (Date.now() < suppressUntil) return; // we triggered this by applying a remote sync
     if (state.isHost && state.connection === 'connected') {
-      publish(`${base()}/control`, { from: clientId, action: d.event, time: d.time, ts: Date.now() });
+      publish(`${base()}/control`, { from: clientId, action: d.event, time: d.time, epoch: d.epoch ?? null, live: !!d.live, kind: d.kind || 'native', ts: Date.now() });
       // Refresh retained state immediately so late joiners are accurate.
-      publishState(d.isPlaying, d.time);
+      publishState(d);
     }
     return;
   }
@@ -75,7 +81,7 @@ window.addEventListener('message', (e) => {
   // getState replies: if host, push them out as the retained state heartbeat.
   if (d.event === 'state') {
     if (state.isHost && state.connection === 'connected' && Date.now() >= suppressUntil) {
-      publishState(d.isPlaying, d.time);
+      publishState(d);
     }
   }
 });
@@ -95,8 +101,20 @@ function publish(topic, obj, opts = {}) {
   }
 }
 
-function publishState(isPlaying, time) {
-  publish(`${base()}/state`, { from: clientId, isPlaying: !!isPlaying, time: Number(time) || 0, ts: Date.now() }, { retain: true });
+function publishState(d) {
+  publish(
+    `${base()}/state`,
+    {
+      from: clientId,
+      isPlaying: !!d.isPlaying,
+      time: Number(d.time) || 0,
+      kind: d.kind || 'native',
+      live: !!d.live,
+      epoch: typeof d.epoch === 'number' ? d.epoch : null,
+      ts: Date.now(),
+    },
+    { retain: true }
+  );
 }
 
 function connect() {
@@ -229,16 +247,35 @@ function electHost() {
 }
 
 function applyControl(msg) {
+  // For live HLS/DASH we align by absolute epoch when both ends carry it; this
+  // keeps everyone on the same wall-clock moment even though their local
+  // timelines differ. VOD (and anything without epoch) uses the plain timeline.
+  const useEpoch = msg.live && typeof msg.epoch === 'number' && canUseEpoch();
   applyRemote(() => {
-    if (msg.action === 'seek') toPage({ cmd: 'seek', time: msg.time });
-    else if (msg.action === 'play') { toPage({ cmd: 'seek', time: msg.time }); toPage({ cmd: 'play' }); }
-    else if (msg.action === 'pause') toPage({ cmd: 'pause' });
+    if (msg.action === 'seek') {
+      if (useEpoch) toPage({ cmd: 'seekEpoch', epoch: msg.epoch });
+      else toPage({ cmd: 'seek', time: msg.time });
+    } else if (msg.action === 'play') {
+      if (useEpoch) toPage({ cmd: 'seekEpoch', epoch: msg.epoch });
+      else toPage({ cmd: 'seek', time: msg.time });
+      toPage({ cmd: 'play' });
+    } else if (msg.action === 'pause') {
+      toPage({ cmd: 'pause' });
+    }
   });
+}
+
+// We can only honor epoch-based alignment if our own player exposes an epoch.
+function canUseEpoch() {
+  return !!(state.localMedia && typeof state.localMedia.epoch === 'number');
 }
 
 // Member follows the host: match play/pause and correct timeline drift.
 function followHost(sync) {
-  const expected = sync.time + (sync.isPlaying ? Date.now() - sync.receivedAt + LAG_COMPENSATION_MS : 0);
+  const playingDelta = sync.isPlaying ? Date.now() - sync.receivedAt + LAG_COMPENSATION_MS : 0;
+  const useEpoch = sync.live && typeof sync.epoch === 'number';
+  const expectedEpoch = useEpoch ? sync.epoch + playingDelta : null;
+  const expectedTime = sync.time + playingDelta;
 
   const localOnce = (e) => {
     if (e.source !== window) return;
@@ -246,9 +283,15 @@ function followHost(sync) {
     if (!d || d.source !== FROM_PAGE || d.event !== 'state') return;
     window.removeEventListener('message', localOnce);
 
-    const drift = Math.abs(d.time - expected);
+    // Prefer epoch alignment for live streams when both sides report an epoch.
+    const epochAligned = useEpoch && typeof d.epoch === 'number';
+    const drift = epochAligned ? Math.abs(d.epoch - expectedEpoch) : Math.abs(d.time - expectedTime);
+
     applyRemote(() => {
-      if (drift > DRIFT_THRESHOLD_MS) toPage({ cmd: 'seek', time: expected });
+      if (drift > DRIFT_THRESHOLD_MS) {
+        if (epochAligned) toPage({ cmd: 'seekEpoch', epoch: expectedEpoch });
+        else toPage({ cmd: 'seek', time: expectedTime });
+      }
       if (sync.isPlaying && !d.isPlaying) toPage({ cmd: 'play' });
       if (!sync.isPlaying && d.isPlaying) toPage({ cmd: 'pause' });
     });
@@ -285,6 +328,7 @@ function statusSnapshot() {
     brokerUrl: state.brokerUrl,
     isHost: state.isHost,
     members: [...state.presence.entries()].map(([id, name]) => ({ id, name, isHost: id === state.hostId })),
+    media: state.localMedia ? { kind: state.localMedia.kind, live: state.localMedia.live, hasVideo: true } : { kind: 'none', live: false, hasVideo: false },
     latencyMs: 0,
   };
 }

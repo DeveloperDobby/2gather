@@ -184,3 +184,15 @@ button {
   color: var(--accent);
   font-weight: 700;
 }
+
+
+.stream {
+  font-size: 12px;
+  color: var(--muted);
+}
+.stream:not(:empty)::before {
+  content: "● ";
+  color: var(--ok);
+  font-size: 9px;
+  vertical-align: middle;
+}

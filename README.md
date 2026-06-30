@@ -1,19 +1,21 @@
-# 2gather — Watch Netflix Together (serverless)
+# 2gather — Watch Together (serverless, any site)
 
-Watch Netflix in sync with friends in different places. The **host** controls play,
-pause and seek, and everyone else's player automatically follows the host's timeline.
+Watch video in sync with friends in different places — on **any website**, not just one
+service. The **host** controls play, pause and seek, and everyone else's player
+automatically follows the host's timeline. 2gather detects **HLS / DASH / HTML5** streams
+on the page and keeps everyone at the same moment, including aligning **live** streams to
+the same wall-clock position.
 
 **No backend to run.** The extension connects directly to a public **MQTT broker** over
 WebSocket and uses it purely as a message relay — there's no server code to deploy or
-maintain. Everyone keeps using **their own Netflix account** (the only way that works,
-since Netflix has no public playback API and its DRM-protected video can't be
-re-streamed). 2gather only synchronizes *control signals* — play / pause / position —
-between each viewer's own browser.
+maintain. Everyone keeps using **their own account** on whatever site they're watching;
+2gather only synchronizes *control signals* — play / pause / position — between each
+viewer's own browser. No video is ever shared or re-streamed.
 
 ```
  ┌────────────┐  play/pause/seek   ┌──────────────┐   state/control  ┌────────────┐
  │  Host's    │ ─────────────────▶ │  Public MQTT │ ───────────────▶ │  Members'  │
- │  Netflix   │   publish topic    │  broker      │   subscribe      │  Netflix   │
+ │  video     │   publish topic    │  broker      │   subscribe      │  video     │
  │  player    │ ◀───────────────── │  (relay only)│ ◀─────────────── │  players   │
  └────────────┘                    └──────────────┘                  └────────────┘
        every client connects directly to the broker; no 2gather server exists
@@ -25,7 +27,7 @@ between each viewer's own browser.
 2gather/
 └── extension/                  # Chrome extension (Manifest V3) — this is the whole app
     ├── manifest.json
-    ├── inject.js               # MAIN world: drives Netflix's internal player API
+    ├── inject.js               # MAIN world: universal media controller (any <video>)
     ├── content.js              # ISOLATED world: MQTT client + sync + host election
     ├── background.js           # service worker: default settings
     ├── popup.html / .css / .js # room UI
@@ -35,15 +37,26 @@ between each viewer's own browser.
 
 ## How it works
 
-- **inject.js** runs inside the Netflix page and reaches Netflix's internal player
-  (`netflix.appContext...videoPlayer`) to read the current time and to play / pause / seek.
+- **inject.js** runs inside the page and drives the underlying HTML5 `<video>` element, so
+  it works on any site. It automatically:
+  - picks the main video when a page has several (prefers the one that's playing / largest /
+    longest);
+  - **detects the stream kind** — `hls` (`.m3u8`), `dash` (`.mpd`), `progressive`, or plain
+    `native` — including library-driven playback via `hls.js`, `dash.js`, `shaka` or
+    `video.js`;
+  - detects **live** streams and, when the stream carries wall-clock timing, reads the
+    absolute **playback epoch** (`hls.js` `playingDate`, `dash.js` `timeAsUTC()`, or the
+    native `video.getStartDate()`), so live viewers can be aligned to the *same moment*
+    rather than to each client's own buffer offset.
+  - Sites with a richer native API (e.g. Netflix) are still used when available, as an
+    enhancement on top of the generic path.
 - **content.js** opens an MQTT connection to the broker and joins a *room*, which is just
   a set of topics under `2gather/<ROOM>`:
 
   | Topic | Retained | Direction | Payload |
   |-------|----------|-----------|---------|
-  | `…/state` | yes | host → all (1s heartbeat) | `{ isPlaying, time, ts }` |
-  | `…/control` | no | host → all (instant) | `{ action, time, ts }` |
+  | `…/state` | yes | host → all (1s heartbeat) | `{ isPlaying, time, kind, live, epoch, ts }` |
+  | `…/control` | no | host → all (instant) | `{ action, time, epoch, live, kind, ts }` |
   | `…/host` | yes | anyone | designated host's id |
   | `…/presence/<id>` | yes | each client | display name (cleared on leave) |
 
@@ -53,7 +66,9 @@ between each viewer's own browser.
   the host leaves, the next member takes over — no coordination needed. Any member can press
   **Take host control** to grab it.
 - **Members follow the host** by matching play/pause and re-seeking only when they drift
-  more than ~1.5s (with a small allowance for relay latency). The retained `…/state`
+  more than ~1.5s (with a small allowance for relay latency). For **VOD** the timeline
+  position is used directly; for **live** streams 2gather aligns by the absolute epoch when
+  both sides expose one, falling back to the timeline otherwise. The retained `…/state`
   message means anyone who joins late immediately lines up with the current position.
 
 ## 1. Load the extension (Chrome / Edge)
@@ -66,10 +81,10 @@ That's it — there's nothing else to install or start.
 
 ## 2. Watch together
 
-1. Everyone opens **the same Netflix title** (same `netflix.com/watch/...` page) on their
-   own account.
+1. Everyone opens **the same video page** (same title / stream) on their own account.
 2. Each person clicks the **2gather** toolbar icon, enters a name and the same **room code**
    (the popup suggests a random one — share it with your friends), and clicks **Join room**.
+   The popup shows the detected stream type (HLS / DASH / live) for the current tab.
 3. The first to join is the **Host**. The host presses play — everyone else follows.
 4. The host can pause and seek at any time; members re-sync automatically.
 5. To hand over control, any member can press **Take host control**.
@@ -90,12 +105,14 @@ could join or observe the room. For a movie night that's low-risk, but:
 
 ## Notes & limitations
 
-- Everyone must have an active Netflix subscription and play the title themselves; no video
-  is shared between users.
+- Everyone must be able to play the title themselves on their own account/site; no video is
+  shared between users.
 - Sync targets the host's position within ~1–1.5s; exact frame accuracy isn't guaranteed.
+- Video that lives inside a cross-origin `<iframe>` (some embedded players) isn't reachable;
+  open the video's own page when possible.
+- Live alignment by absolute time needs the player to expose program timing; when it
+  doesn't, 2gather falls back to timeline-based sync.
 - Public brokers can rate-limit or drop connections; switch brokers if sync feels flaky.
-- Netflix's web player internals can change; the player bridge falls back to the HTML5
-  `<video>` element if the internal API isn't found.
 
 ## License
 
