@@ -103,6 +103,21 @@
     return (v && (v.currentSrc || v.src)) || '';
   }
 
+  /**
+   * Identifies *what* is being watched, so members aren't yanked around by a host
+   * who is on a different title. Currently scoped to Netflix (the watch URL carries
+   * a stable movie id); returns null elsewhere so other sites sync as before.
+   */
+  function getContentId() {
+    try {
+      if (/(^|\.)netflix\.com$/.test(location.hostname)) {
+        const m = location.pathname.match(/\/watch\/(\d+)/);
+        return m ? 'nf:' + m[1] : null;
+      }
+    } catch {}
+    return null;
+  }
+
   /** 'hls' | 'dash' | 'progressive' | 'native' | 'none' */
   function detectKind() {
     const v = getVideoEl();
@@ -231,6 +246,7 @@
       kind: detectKind(),
       live: isLive(),
       epoch: currentEpoch(),
+      contentId: getContentId(),
     };
   }
 

@@ -44,7 +44,8 @@ const state = {
   presence: new Map(), // clientId -> name
   connection: 'disconnected', // 'disconnected' | 'connecting' | 'connected'
   lastState: null,
-  localMedia: null, // most recent snapshot from the page bridge: {isPlaying,time,kind,live,epoch}
+  localMedia: null, // most recent snapshot from the page bridge: {isPlaying,time,kind,live,epoch,contentId}
+  contentMismatch: false, // member is watching a different title than the host
   // Host hand-off is request/approve based (no silent takeover):
   incomingRequest: null, // host side: { from, name, ts } — someone asking to host
   outgoingRequest: null, // requester side: { ts } — our pending request
@@ -87,14 +88,14 @@ function handlePageMessage(e) {
 
   // Keep the latest local media snapshot for status and sync decisions.
   if (['play', 'pause', 'seek', 'state'].includes(d.event)) {
-    state.localMedia = { isPlaying: !!d.isPlaying, time: Number(d.time) || 0, kind: d.kind || 'native', live: !!d.live, epoch: typeof d.epoch === 'number' ? d.epoch : null };
+    state.localMedia = { isPlaying: !!d.isPlaying, time: Number(d.time) || 0, kind: d.kind || 'native', live: !!d.live, epoch: typeof d.epoch === 'number' ? d.epoch : null, contentId: d.contentId || null };
   }
 
   // The host's local play/pause/seek becomes a room-wide control message.
   if (['play', 'pause', 'seek'].includes(d.event)) {
     if (Date.now() < suppressUntil) return; // we triggered this by applying a remote sync
     if (state.isHost && state.connection === 'connected') {
-      publish(`${base()}/control`, { from: clientId, action: d.event, time: d.time, epoch: d.epoch ?? null, live: !!d.live, kind: d.kind || 'native', ts: Date.now() });
+      publish(`${base()}/control`, { from: clientId, action: d.event, time: d.time, epoch: d.epoch ?? null, live: !!d.live, kind: d.kind || 'native', contentId: d.contentId || null, ts: Date.now() });
       // Refresh retained state immediately so late joiners are accurate.
       publishState(d);
     }
@@ -134,6 +135,7 @@ function publishState(d) {
       kind: d.kind || 'native',
       live: !!d.live,
       epoch: typeof d.epoch === 'number' ? d.epoch : null,
+      contentId: d.contentId || null,
       ts: Date.now(),
     },
     { retain: true }
@@ -203,6 +205,7 @@ function disconnect() {
   state.incomingRequest = null;
   state.outgoingRequest = null;
   state.hostNotice = null;
+  state.contentMismatch = false;
   state.presence.clear();
   state.connection = 'disconnected';
   pushStatus();
@@ -305,6 +308,7 @@ function electHost() {
     // We're host now: any request we had outstanding is moot.
     state.outgoingRequest = null;
     clearRequestTimer();
+    state.contentMismatch = false; // host doesn't follow anyone
   } else {
     // Only the host tracks incoming takeover requests.
     state.incomingRequest = null;
@@ -373,6 +377,13 @@ function clearRequestTimer() {
 }
 
 function applyControl(msg) {
+  // Don't drag a member around if they're watching a different title than the host.
+  if (!contentMatches(msg.contentId)) {
+    setContentMismatch(true);
+    return;
+  }
+  setContentMismatch(false);
+
   // For live HLS/DASH we align by absolute epoch when both ends carry it; this
   // keeps everyone on the same wall-clock moment even though their local
   // timelines differ. VOD (and anything without epoch) uses the plain timeline.
@@ -389,6 +400,21 @@ function applyControl(msg) {
       toPage({ cmd: 'pause' });
     }
   });
+}
+
+// True unless we can tell, from both sides' content ids, that we're on a
+// different title than the host. Unknown ids (non-Netflix sites, browse pages)
+// never block syncing, so behavior elsewhere is unchanged.
+function contentMatches(remoteId, localId) {
+  const local = localId !== undefined ? localId : state.localMedia && state.localMedia.contentId;
+  if (!remoteId || !local) return true;
+  return remoteId === local;
+}
+
+function setContentMismatch(on) {
+  if (state.contentMismatch === !!on) return;
+  state.contentMismatch = !!on;
+  pushStatus();
 }
 
 // We can only honor epoch-based alignment if our own player exposes an epoch.
@@ -408,6 +434,14 @@ function followHost(sync) {
     const d = e.data;
     if (!d || d.source !== FROM_PAGE || d.event !== 'state') return;
     window.removeEventListener('message', localOnce);
+
+    // Soft guard: if we're on a different title than the host, don't seek/play —
+    // let the member watch their own video and surface a notice in the popup.
+    if (!contentMatches(sync.contentId, d.contentId || null)) {
+      setContentMismatch(true);
+      return;
+    }
+    setContentMismatch(false);
 
     // Prefer epoch alignment for live streams when both sides report an epoch.
     const epochAligned = useEpoch && typeof d.epoch === 'number';
@@ -463,6 +497,7 @@ function statusSnapshot() {
     isHost: state.isHost,
     members: [...state.presence.entries()].map(([id, name]) => ({ id, name, isHost: id === state.hostId })),
     media: state.localMedia ? { kind: state.localMedia.kind, live: state.localMedia.live, hasVideo: true } : { kind: 'none', live: false, hasVideo: false },
+    contentMismatch: !!state.contentMismatch,
     // Host hand-off UI state:
     incomingRequest: state.incomingRequest ? { from: state.incomingRequest.from, name: state.incomingRequest.name } : null,
     outgoingRequest: !!state.outgoingRequest,
