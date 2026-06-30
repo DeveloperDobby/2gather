@@ -21,23 +21,38 @@
   // ---------------------------------------------------------------------------
   // Video element discovery
   // ---------------------------------------------------------------------------
-  // Pages can have several <video> tags (ads, previews, backgrounds). Pick the one
-  // that most looks like the main content: currently playing > largest > longest.
+  // Pages can have several <video> tags (ads, previews, backgrounds, recommendation
+  // thumbnails). We must lock onto the *main content* video and keep it even when it
+  // gets paused — otherwise pausing the main video could make us flip to some other
+  // still-playing decorative video, which would make us report isPlaying:true while
+  // the user is actually paused.
+  let activeVideo = null;
+
+  function usable(v) {
+    return !!(v && v.isConnected && (v.readyState > 0 || v.currentSrc || v.src));
+  }
+
+  function scoreVideo(v) {
+    const r = v.getBoundingClientRect();
+    const area = Math.max(0, r.width) * Math.max(0, r.height);
+    const playing = v.paused ? 0 : 1e6;
+    const dur = isFinite(v.duration) ? v.duration : v.duration === Infinity ? 1e5 : 0;
+    // Area dominates so a tiny background/autoplay clip can't hijack selection away
+    // from the (possibly paused) main content video.
+    return area * 10 + playing + dur;
+  }
+
   function getVideoEl() {
-    const vids = [...document.querySelectorAll('video')].filter((v) => v.readyState > 0 || v.currentSrc || v.src);
+    // Sticky: keep the chosen element while it's still valid. We only re-pick when it
+    // has been removed from the DOM (e.g. the user navigated to a different title).
+    if (usable(activeVideo)) return activeVideo;
+    const vids = [...document.querySelectorAll('video')].filter(usable);
     if (!vids.length) {
-      const any = document.querySelector('video');
-      return any || null;
+      activeVideo = document.querySelector('video') || null;
+      return activeVideo;
     }
-    if (vids.length === 1) return vids[0];
-    const score = (v) => {
-      const r = v.getBoundingClientRect();
-      const area = Math.max(0, r.width) * Math.max(0, r.height);
-      const playing = v.paused ? 0 : 5e9;
-      const dur = isFinite(v.duration) ? v.duration : v.duration === Infinity ? 1e6 : 0;
-      return playing + area + dur;
-    };
-    return vids.slice().sort((a, b) => score(b) - score(a))[0];
+    activeVideo = vids.length === 1 ? vids[0] : vids.slice().sort((a, b) => scoreVideo(b) - scoreVideo(a))[0];
+    return activeVideo;
   }
 
   // ---------------------------------------------------------------------------

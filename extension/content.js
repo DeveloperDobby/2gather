@@ -286,14 +286,22 @@ function followHost(sync) {
     // Prefer epoch alignment for live streams when both sides report an epoch.
     const epochAligned = useEpoch && typeof d.epoch === 'number';
     const drift = epochAligned ? Math.abs(d.epoch - expectedEpoch) : Math.abs(d.time - expectedTime);
+    const needSeek = drift > DRIFT_THRESHOLD_MS;
+    const doSeek = () => {
+      if (epochAligned) toPage({ cmd: 'seekEpoch', epoch: expectedEpoch });
+      else toPage({ cmd: 'seek', time: expectedTime });
+    };
 
     applyRemote(() => {
-      if (drift > DRIFT_THRESHOLD_MS) {
-        if (epochAligned) toPage({ cmd: 'seekEpoch', epoch: expectedEpoch });
-        else toPage({ cmd: 'seek', time: expectedTime });
+      if (!sync.isPlaying) {
+        // Host is paused: stop the member first so it can't keep playing, then align.
+        if (d.isPlaying) toPage({ cmd: 'pause' });
+        if (needSeek) doSeek();
+      } else {
+        // Host is playing: align position first, then make sure we're playing.
+        if (needSeek) doSeek();
+        if (!d.isPlaying) toPage({ cmd: 'play' });
       }
-      if (sync.isPlaying && !d.isPlaying) toPage({ cmd: 'play' });
-      if (!sync.isPlaying && d.isPlaying) toPage({ cmd: 'pause' });
     });
   };
   window.addEventListener('message', localOnce);
