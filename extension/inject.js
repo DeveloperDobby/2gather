@@ -15,6 +15,11 @@
 // Communication with content.js happens over window.postMessage with a namespaced
 // envelope so we never collide with the host page's own messaging.
 (() => {
+  // Guard against double-injection: the script may be present both declaratively
+  // (manifest content_scripts) and programmatically (popup's on-demand inject).
+  if (window.__2gatherPageBridgeLoaded) return;
+  window.__2gatherPageBridgeLoaded = true;
+
   const FROM_PAGE = '2gather-page';
   const FROM_CONTENT = '2gather-content';
 

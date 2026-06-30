@@ -16,6 +16,12 @@
 // they're the host; otherwise the present member with the smallest clientId wins.
 // This needs no negotiation and tolerates races.
 
+(() => {
+// Guard against double-injection: this script may be present both declaratively
+// (manifest content_scripts) and programmatically (popup's on-demand inject).
+if (window.__2gatherContentLoaded) return;
+window.__2gatherContentLoaded = true;
+
 const FROM_PAGE = '2gather-page';
 const FROM_CONTENT = '2gather-content';
 
@@ -536,3 +542,4 @@ chrome.storage.local.get(['room', 'name', 'brokerUrl', 'autoConnect'], (cfg) => 
     connect();
   }
 });
+})();
