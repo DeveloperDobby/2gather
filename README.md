@@ -73,11 +73,31 @@ viewer's own browser. No video is ever shared or re-streamed.
 
 ## 1. Load the extension (Chrome / Edge)
 
+You can either download a packaged build or use the source folder directly.
+
+**Option A — download from Releases (easiest):**
+
+1. Open the repo's **Releases** page and download the latest
+   `2gather-extension-<version>.zip`.
+2. Unzip it.
+3. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and
+   select the unzipped folder.
+
+**Option B — from source:**
+
 1. Open `chrome://extensions`.
 2. Enable **Developer mode** (top-right).
 3. Click **Load unpacked** and select the `extension/` folder.
 
 That's it — there's nothing else to install or start.
+
+### Cutting a release (maintainers)
+
+Releases are produced by `.github/workflows/release.yml`, which zips `extension/` and
+attaches it to a GitHub Release. The zip is uploaded **only as a Release asset** — the
+workflow does not use `actions/upload-artifact`, so it consumes no Actions storage. Trigger
+it by pushing a tag (e.g. `git tag v1.1.0 && git push origin v1.1.0`) or by running the
+**Release extension** workflow manually from the Actions tab.
 
 ## 2. Watch together
 
