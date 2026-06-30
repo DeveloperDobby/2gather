@@ -1,43 +1,48 @@
-// 2gather — content script (ISOLATED world)
+// 2gather — content script (ISOLATED world), serverless MQTT edition
 //
-// The brain that lives on each Netflix /watch page. It:
-//   * owns the WebSocket connection to the sync server and the room state
-//   * relays the HOST's local play/pause/seek actions to the room
-//   * makes MEMBERS follow the host's timeline (with drift correction)
-//   * answers the popup's status queries and join/leave commands
+// No backend to run. The extension connects directly to a public MQTT broker over
+// WebSocket and uses it purely as a message relay. Everything else — rooms, host
+// election, state sync — is decided client-side.
 //
-// It talks to the page (inject.js) over window.postMessage and to the popup
-// over chrome.runtime messaging.
+// Topics (base = `2gather/<ROOM>`)
+//   <base>/state            retained  host -> all : { from, isPlaying, time, ts }   (1s heartbeat)
+//   <base>/control                    host -> all : { from, action, time, ts }      (instant play/pause/seek)
+//   <base>/host             retained  anyone      : "<clientId>"  (explicit host designation)
+//   <base>/presence/<id>    retained  each client : "<name>" ('' clears it on leave via MQTT will)
+//
+// Host election is deterministic: if the designated host (<base>/host) is present,
+// they're the host; otherwise the present member with the smallest clientId wins.
+// This needs no negotiation and tolerates races.
 
 const FROM_PAGE = '2gather-page';
 const FROM_CONTENT = '2gather-content';
 
-// How far a member may drift (ms) from the host before we hard-seek.
-const DRIFT_THRESHOLD_MS = 1500;
-// How often the host broadcasts its current position.
+const DRIFT_THRESHOLD_MS = 1500; // re-seek a member only past this much drift
+const LAG_COMPENSATION_MS = 250; // rough allowance for relay latency while playing
 const HOST_HEARTBEAT_MS = 1000;
-// While applying a remote command we ignore the player events it triggers,
-// otherwise a member would echo the host's action back as its own.
-const SUPPRESS_WINDOW_MS = 1200;
+const SUPPRESS_WINDOW_MS = 1200; // ignore player events we ourselves triggered
+
+const clientId = 'c' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 const state = {
-  ws: null,
-  serverUrl: 'ws://localhost:8080',
+  client: null, // mqtt client
+  brokerUrl: 'wss://broker.emqx.io:8084/mqtt',
   room: null,
   name: 'Guest',
-  clientId: null,
+  clientId,
   isHost: false,
-  members: [],
+  hostId: null, // currently elected host
+  designatedHostId: null, // explicit override from <base>/host
+  presence: new Map(), // clientId -> name
   connection: 'disconnected', // 'disconnected' | 'connecting' | 'connected'
-  lastSync: null,
-  latencyMs: 0,
+  lastState: null,
 };
 
 let suppressUntil = 0;
 let heartbeatTimer = null;
-let reconnectTimer = null;
-let reconnectAttempts = 0;
 let pageReady = false;
+
+const base = () => `2gather/${state.room}`;
 
 // ---------------------------------------------------------------------------
 // Page bridge (content <-> inject.js)
@@ -56,11 +61,21 @@ window.addEventListener('message', (e) => {
     return;
   }
 
-  // Player events: only the host turns these into room-wide commands.
+  // The host's local play/pause/seek becomes a room-wide control message.
   if (['play', 'pause', 'seek'].includes(d.event)) {
-    if (Date.now() < suppressUntil) return; // triggered by us applying a remote sync
+    if (Date.now() < suppressUntil) return; // we triggered this by applying a remote sync
     if (state.isHost && state.connection === 'connected') {
-      send({ type: 'control', action: d.event === 'seek' ? 'seek' : d.event, time: d.time });
+      publish(`${base()}/control`, { from: clientId, action: d.event, time: d.time, ts: Date.now() });
+      // Refresh retained state immediately so late joiners are accurate.
+      publishState(d.isPlaying, d.time);
+    }
+    return;
+  }
+
+  // getState replies: if host, push them out as the retained state heartbeat.
+  if (d.event === 'state') {
+    if (state.isHost && state.connection === 'connected' && Date.now() >= suppressUntil) {
+      publishState(d.isPlaying, d.time);
     }
   }
 });
@@ -71,135 +86,160 @@ function applyRemote(fn) {
 }
 
 // ---------------------------------------------------------------------------
-// WebSocket connection
+// MQTT connection
 // ---------------------------------------------------------------------------
-function send(obj) {
-  if (state.ws && state.ws.readyState === WebSocket.OPEN) {
-    state.ws.send(JSON.stringify(obj));
+function publish(topic, obj, opts = {}) {
+  if (state.client && state.client.connected) {
+    const payload = typeof obj === 'string' ? obj : JSON.stringify(obj);
+    state.client.publish(topic, payload, opts);
   }
 }
 
+function publishState(isPlaying, time) {
+  publish(`${base()}/state`, { from: clientId, isPlaying: !!isPlaying, time: Number(time) || 0, ts: Date.now() }, { retain: true });
+}
+
 function connect() {
-  if (state.ws && (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING)) {
-    return;
-  }
   if (!state.room) return;
+  if (state.client) {
+    try { state.client.end(true); } catch {}
+    state.client = null;
+  }
 
   state.connection = 'connecting';
   pushStatus();
 
-  let ws;
-  try {
-    ws = new WebSocket(state.serverUrl);
-  } catch (err) {
-    scheduleReconnect();
-    return;
-  }
-  state.ws = ws;
+  const client = mqtt.connect(state.brokerUrl, {
+    clientId: '2g_' + clientId,
+    clean: true,
+    reconnectPeriod: 3000,
+    connectTimeout: 8000,
+    keepalive: 30,
+    // Last will: clear our retained presence if we drop without saying goodbye.
+    will: { topic: `${base()}/presence/${clientId}`, payload: '', qos: 0, retain: true },
+  });
+  state.client = client;
 
-  ws.addEventListener('open', () => {
-    reconnectAttempts = 0;
+  client.on('connect', () => {
     state.connection = 'connected';
-    send({ type: 'join', room: state.room, name: state.name });
-    measureLatency();
+    client.subscribe([
+      `${base()}/state`,
+      `${base()}/control`,
+      `${base()}/host`,
+      `${base()}/presence/+`,
+    ]);
+    // Announce ourselves (retained so others see us immediately).
+    publish(`${base()}/presence/${clientId}`, state.name, { retain: true });
     pushStatus();
   });
 
-  ws.addEventListener('message', (e) => {
-    let msg;
-    try {
-      msg = JSON.parse(e.data);
-    } catch {
-      return;
-    }
-    handleServer(msg);
-  });
+  client.on('message', (topic, payloadBuf) => handleMqtt(topic, payloadBuf.toString()));
 
-  ws.addEventListener('close', () => {
-    stopHeartbeat();
-    state.connection = 'disconnected';
-    pushStatus();
-    if (state.room) scheduleReconnect();
-  });
-
-  ws.addEventListener('error', () => {
-    try { ws.close(); } catch {}
-  });
-}
-
-function scheduleReconnect() {
-  clearTimeout(reconnectTimer);
-  reconnectAttempts++;
-  const delay = Math.min(1000 * 2 ** Math.min(reconnectAttempts, 5), 15000);
-  reconnectTimer = setTimeout(connect, delay);
+  client.on('reconnect', () => { state.connection = 'connecting'; pushStatus(); });
+  client.on('close', () => { state.connection = 'disconnected'; pushStatus(); });
+  client.on('offline', () => { state.connection = 'disconnected'; pushStatus(); });
+  client.on('error', () => { /* mqtt.js auto-reconnects */ });
 }
 
 function disconnect() {
-  clearTimeout(reconnectTimer);
   stopHeartbeat();
+  if (state.client) {
+    try {
+      // Politely clear our retained presence, then close.
+      publish(`${base()}/presence/${clientId}`, '', { retain: true });
+      if (state.isHost) publish(`${base()}/host`, '', { retain: true });
+      state.client.end();
+    } catch {}
+  }
+  state.client = null;
   state.room = null;
   state.isHost = false;
-  state.members = [];
-  if (state.ws) {
-    try { state.ws.close(); } catch {}
-  }
-  state.ws = null;
+  state.hostId = null;
+  state.designatedHostId = null;
+  state.presence.clear();
   state.connection = 'disconnected';
   pushStatus();
 }
 
 // ---------------------------------------------------------------------------
-// Server message handling
+// MQTT message handling
 // ---------------------------------------------------------------------------
-function handleServer(msg) {
-  switch (msg.type) {
-    case 'joined':
-      state.clientId = msg.clientId;
-      state.isHost = msg.isHost;
-      state.members = msg.members || [];
-      if (state.isHost) startHeartbeat();
-      else stopHeartbeat();
-      pushStatus();
-      break;
+function handleMqtt(topic, payload) {
+  const b = base();
 
-    case 'members':
-      state.members = msg.members || [];
-      pushStatus();
-      break;
-
-    case 'hostChanged':
-      state.isHost = msg.isHost;
-      if (state.isHost) startHeartbeat();
-      else stopHeartbeat();
-      pushStatus();
-      break;
-
-    case 'sync':
-      state.lastSync = { ...msg, receivedAt: Date.now() };
-      if (!state.isHost) followHost(state.lastSync);
-      break;
-
-    case 'pong': {
-      const rtt = Date.now() - msg.t;
-      state.latencyMs = Math.round(rtt / 2);
-      break;
-    }
-
-    case 'error':
-      console.warn('[2gather] server error:', msg.message);
-      break;
+  if (topic.startsWith(`${b}/presence/`)) {
+    const id = topic.slice(`${b}/presence/`.length);
+    if (payload === '') state.presence.delete(id);
+    else state.presence.set(id, payload);
+    electHost();
+    pushStatus();
+    return;
   }
+
+  if (topic === `${b}/host`) {
+    state.designatedHostId = payload || null;
+    electHost();
+    pushStatus();
+    return;
+  }
+
+  if (topic === `${b}/state`) {
+    const msg = safeParse(payload);
+    if (!msg || msg.from === clientId) return;
+    if (msg.from !== state.hostId) return; // only obey the current host
+    state.lastState = { ...msg, receivedAt: Date.now() };
+    if (!state.isHost) followHost(state.lastState);
+    return;
+  }
+
+  if (topic === `${b}/control`) {
+    const msg = safeParse(payload);
+    if (!msg || msg.from === clientId) return;
+    if (msg.from !== state.hostId) return;
+    if (state.isHost) return;
+    applyControl(msg);
+    return;
+  }
+}
+
+// Deterministic host election. Designated host wins if present; else smallest id.
+function electHost() {
+  const present = [...state.presence.keys()];
+  // Make sure we count ourselves even before our own retained presence echoes back.
+  if (state.connection === 'connected' && !present.includes(clientId)) present.push(clientId);
+
+  let host = null;
+  if (state.designatedHostId && present.includes(state.designatedHostId)) {
+    host = state.designatedHostId;
+  } else if (present.length) {
+    host = present.slice().sort()[0];
+  }
+
+  const wasHost = state.isHost;
+  state.hostId = host;
+  state.isHost = host === clientId;
+
+  if (state.isHost && !wasHost) {
+    // Took over hosting: publish current player state and start heartbeating.
+    startHeartbeat();
+    toPage({ cmd: 'getState' });
+  } else if (!state.isHost && wasHost) {
+    stopHeartbeat();
+  }
+}
+
+function applyControl(msg) {
+  applyRemote(() => {
+    if (msg.action === 'seek') toPage({ cmd: 'seek', time: msg.time });
+    else if (msg.action === 'play') { toPage({ cmd: 'seek', time: msg.time }); toPage({ cmd: 'play' }); }
+    else if (msg.action === 'pause') toPage({ cmd: 'pause' });
+  });
 }
 
 // Member follows the host: match play/pause and correct timeline drift.
 function followHost(sync) {
-  // Estimate where the host is *now*, accounting for time elapsed since the
-  // sync was sent and our one-way latency.
-  const elapsed = sync.isPlaying ? Date.now() - sync.receivedAt + state.latencyMs : 0;
-  const expected = sync.time + elapsed;
+  const expected = sync.time + (sync.isPlaying ? Date.now() - sync.receivedAt + LAG_COMPENSATION_MS : 0);
 
-  toPage({ cmd: 'getState' });
-  // Read the freshest local state, then reconcile.
   const localOnce = (e) => {
     if (e.source !== window) return;
     const d = e.data;
@@ -214,7 +254,7 @@ function followHost(sync) {
     });
   };
   window.addEventListener('message', localOnce);
-  // Safety: drop the listener if the page never answers.
+  toPage({ cmd: 'getState' });
   setTimeout(() => window.removeEventListener('message', localOnce), 800);
 }
 
@@ -224,29 +264,13 @@ function followHost(sync) {
 function startHeartbeat() {
   stopHeartbeat();
   heartbeatTimer = setInterval(() => {
-    if (!state.isHost) return;
-    toPage({ cmd: 'getState' });
+    if (state.isHost) toPage({ cmd: 'getState' });
   }, HOST_HEARTBEAT_MS);
 }
 
 function stopHeartbeat() {
   clearInterval(heartbeatTimer);
   heartbeatTimer = null;
-}
-
-// The host's getState replies are forwarded to the server as state heartbeats.
-window.addEventListener('message', (e) => {
-  if (e.source !== window) return;
-  const d = e.data;
-  if (!d || d.source !== FROM_PAGE || d.event !== 'state') return;
-  if (state.isHost && state.connection === 'connected' && Date.now() >= suppressUntil) {
-    send({ type: 'state', isPlaying: d.isPlaying, time: d.time });
-  }
-});
-
-function measureLatency() {
-  send({ type: 'ping', t: Date.now() });
-  setTimeout(measureLatency, 10000);
 }
 
 // ---------------------------------------------------------------------------
@@ -258,15 +282,14 @@ function statusSnapshot() {
     connection: state.connection,
     room: state.room,
     name: state.name,
-    serverUrl: state.serverUrl,
+    brokerUrl: state.brokerUrl,
     isHost: state.isHost,
-    members: state.members,
-    latencyMs: state.latencyMs,
+    members: [...state.presence.entries()].map(([id, name]) => ({ id, name, isHost: id === state.hostId })),
+    latencyMs: 0,
   };
 }
 
 function pushStatus() {
-  // Popup may be closed; ignore "no receiver" errors.
   try {
     chrome.runtime.sendMessage(statusSnapshot(), () => void chrome.runtime.lastError);
   } catch {}
@@ -279,18 +302,15 @@ chrome.runtime.onMessage.addListener((req, _sender, sendResponse) => {
       break;
 
     case 'join':
-      state.room = String(req.room || '').trim().toUpperCase();
-      state.name = String(req.name || 'Guest').slice(0, 40) || 'Guest';
-      if (req.serverUrl) state.serverUrl = req.serverUrl;
+      state.room = String(req.room || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      state.name = (String(req.name || 'Guest').slice(0, 40)) || 'Guest';
+      if (req.brokerUrl) state.brokerUrl = req.brokerUrl;
       chrome.storage.local.set({
         room: state.room,
         name: state.name,
-        serverUrl: state.serverUrl,
+        brokerUrl: state.brokerUrl,
         autoConnect: true,
       });
-      reconnectAttempts = 0;
-      // Reconnect fresh in case server URL changed.
-      if (state.ws) { try { state.ws.close(); } catch {} state.ws = null; }
       connect();
       sendResponse(statusSnapshot());
       break;
@@ -302,21 +322,29 @@ chrome.runtime.onMessage.addListener((req, _sender, sendResponse) => {
       break;
 
     case 'claimHost':
-      send({ type: 'claimHost' });
+      // Designate ourselves as host for everyone.
+      state.designatedHostId = clientId;
+      publish(`${base()}/host`, clientId, { retain: true });
+      electHost();
+      pushStatus();
       sendResponse(statusSnapshot());
       break;
 
     default:
       sendResponse({ type: 'error', message: 'unknown action' });
   }
-  return true; // keep the message channel open for async sendResponse
+  return true;
 });
+
+function safeParse(s) {
+  try { return JSON.parse(s); } catch { return null; }
+}
 
 // ---------------------------------------------------------------------------
 // Boot: restore last session and auto-connect if the user was in a room.
 // ---------------------------------------------------------------------------
-chrome.storage.local.get(['room', 'name', 'serverUrl', 'autoConnect'], (cfg) => {
-  if (cfg.serverUrl) state.serverUrl = cfg.serverUrl;
+chrome.storage.local.get(['room', 'name', 'brokerUrl', 'autoConnect'], (cfg) => {
+  if (cfg.brokerUrl) state.brokerUrl = cfg.brokerUrl;
   if (cfg.name) state.name = cfg.name;
   if (cfg.autoConnect && cfg.room) {
     state.room = cfg.room;

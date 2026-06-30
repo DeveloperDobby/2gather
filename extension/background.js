@@ -1,11 +1,11 @@
 // 2gather — background service worker (MV3)
 //
-// Intentionally lightweight. The WebSocket connection and all sync logic live in
-// the content script (it stays alive as long as the Netflix tab is open, whereas
-// the service worker can be suspended). This worker only seeds default settings.
+// Intentionally lightweight. The MQTT connection and all sync logic live in the
+// content script (it stays alive as long as the Netflix tab is open, whereas the
+// service worker can be suspended). This worker only seeds default settings.
 
 const DEFAULTS = {
-  serverUrl: 'ws://localhost:8080',
+  brokerUrl: 'wss://broker.emqx.io:8084/mqtt',
   name: 'Guest',
   autoConnect: false,
 };

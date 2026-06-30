@@ -11,7 +11,7 @@ const el = {
   roomView: $('room-view'),
   name: $('name'),
   room: $('room'),
-  serverUrl: $('serverUrl'),
+  brokerUrl: $('brokerUrl'),
   joinBtn: $('joinBtn'),
   roomCode: $('roomCode'),
   roleBadge: $('roleBadge'),
@@ -61,7 +61,7 @@ function render(status) {
 
   if (!inRoom) {
     if (status.name) el.name.value = status.name;
-    if (status.serverUrl) el.serverUrl.value = status.serverUrl;
+    if (status.brokerUrl) el.brokerUrl.value = status.brokerUrl;
     return;
   }
 
@@ -103,7 +103,7 @@ el.joinBtn.addEventListener('click', async () => {
     action: 'join',
     room,
     name: el.name.value.trim() || 'Guest',
-    serverUrl: el.serverUrl.value.trim() || undefined,
+    brokerUrl: el.brokerUrl.value.trim() || undefined,
   });
   if (resp) render(resp);
 });
@@ -133,9 +133,13 @@ chrome.runtime.onMessage.addListener((msg) => {
   activeTabId = tab.id;
 
   // Prefill from saved settings.
-  const cfg = await chrome.storage.local.get(['name', 'serverUrl']);
+  const cfg = await chrome.storage.local.get(['name', 'brokerUrl']);
   if (cfg.name) el.name.value = cfg.name;
-  el.serverUrl.value = cfg.serverUrl || 'ws://localhost:8080';
+  el.brokerUrl.value = cfg.brokerUrl || 'wss://broker.emqx.io:8084/mqtt';
+  // Suggest a hard-to-guess room code so randoms can't stumble into the room.
+  if (!el.room.value) {
+    el.room.value = 'ROOM-' + Math.random().toString(36).slice(2, 8).toUpperCase();
+  }
 
   const status = await sendToTab({ action: 'getStatus' });
   if (status) render(status);

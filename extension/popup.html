@@ -27,12 +27,12 @@
       <details class="advanced">
         <summary>Advanced</summary>
         <label class="field">
-          <span>Sync server</span>
-          <input id="serverUrl" type="text" placeholder="ws://localhost:8080" />
+          <span>MQTT broker (WebSocket)</span>
+          <input id="brokerUrl" type="text" placeholder="wss://broker.emqx.io:8084/mqtt" />
         </label>
       </details>
       <button id="joinBtn" class="primary">Join room</button>
-      <p class="hint">First person to join becomes the host. Share the room code with friends.</p>
+      <p class="hint">No server needed — everyone connects through a public MQTT broker. The first person to join becomes the host. Use a hard-to-guess room code and share it only with your friends.</p>
     </section>
 
     <!-- In-room view -->

@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "Watch Netflix in sync with friends. Everyone uses their own account; the host controls play, pause and seek for the room.",
   "permissions": ["storage", "tabs"],
-  "host_permissions": ["https://www.netflix.com/*"],
+  "host_permissions": ["https://www.netflix.com/*", "wss://*/*"],
   "action": {
     "default_title": "2gather",
     "default_popup": "popup.html"
@@ -22,7 +22,7 @@
     },
     {
       "matches": ["https://www.netflix.com/watch/*"],
-      "js": ["content.js"],
+      "js": ["lib/mqtt.min.js", "content.js"],
       "run_at": "document_idle",
       "world": "ISOLATED"
     }
