@@ -48,6 +48,37 @@ function sendToTab(payload) {
   });
 }
 
+// Is the content script already alive in the active tab?
+function pingTab() {
+  return new Promise((resolve) => {
+    if (activeTabId == null) return resolve(false);
+    chrome.tabs.sendMessage(activeTabId, { action: 'getStatus' }, (resp) => {
+      resolve(!chrome.runtime.lastError && !!resp);
+    });
+  });
+}
+
+// Make sure the content + page scripts are present in the active tab. Netflix and
+// other SPAs (and extension reloads) can leave a tab without the declaratively
+// injected scripts until a refresh; inject them on demand so the user never has
+// to reload the page first. Idempotent: guards in the scripts prevent double-init.
+async function ensureInjected() {
+  if (activeTabId == null) return false;
+  if (await pingTab()) return true;
+  try {
+    await chrome.scripting.executeScript({ target: { tabId: activeTabId }, world: 'MAIN', files: ['inject.js'] });
+    await chrome.scripting.executeScript({ target: { tabId: activeTabId }, world: 'ISOLATED', files: ['lib/mqtt.min.js', 'content.js'] });
+  } catch {
+    return false;
+  }
+  // Give the freshly-injected listeners a moment to register.
+  for (let i = 0; i < 12; i++) {
+    if (await pingTab()) return true;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return false;
+}
+
 function showNotice(text) {
   if (!text) {
     el.notice.classList.add('hidden');
@@ -135,12 +166,21 @@ el.joinBtn.addEventListener('click', async () => {
     el.room.focus();
     return;
   }
+  el.joinBtn.disabled = true;
+  const ready = await ensureInjected();
+  if (!ready) {
+    el.joinBtn.disabled = false;
+    showNotice('Could not reach the video page. Make sure a video tab is open and active, then try again.');
+    return;
+  }
+  showNotice('');
   const resp = await sendToTab({
     action: 'join',
     room,
     name: el.name.value.trim() || 'Guest',
     brokerUrl: el.brokerUrl.value.trim() || undefined,
   });
+  el.joinBtn.disabled = false;
   if (resp) render(resp);
 });
 
@@ -193,6 +233,9 @@ chrome.runtime.onMessage.addListener((msg) => {
     el.room.value = 'ROOM-' + Math.random().toString(36).slice(2, 8).toUpperCase();
   }
 
+  // Make sure the scripts are live in this tab (no page refresh required), then
+  // pull the current status.
+  await ensureInjected();
   const status = await sendToTab({ action: 'getStatus' });
   if (status) render(status);
 })();

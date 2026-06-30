@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "2gather — Watch Together",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Watch any HLS/DASH or HTML5 video in sync with friends on any site. Everyone uses their own account; the host controls play, pause and seek for the room.",
-  "permissions": ["storage", "tabs"],
+  "permissions": ["storage", "tabs", "scripting", "activeTab"],
   "host_permissions": ["wss://*/*", "ws://*/*"],
   "action": {
     "default_title": "2gather",
