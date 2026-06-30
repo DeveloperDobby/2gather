@@ -29,6 +29,7 @@ const el = {
   reqStatus: $('reqStatus'),
   reqStatusText: $('reqStatusText'),
   cancelReqBtn: $('cancelReqBtn'),
+  syncWarn: $('syncWarn'),
 };
 
 let activeTabId = null;
@@ -146,6 +147,15 @@ function render(status) {
   el.reqStatus.classList.toggle('hidden', !reqText);
   el.reqStatusText.textContent = reqText;
   el.cancelReqBtn.textContent = status.outgoingRequest ? 'Cancel' : 'Dismiss';
+
+  // Warn a member who's on a different title than the host (sync is paused).
+  if (el.syncWarn) {
+    const warn = !status.isHost && status.contentMismatch;
+    el.syncWarn.classList.toggle('hidden', !warn);
+    if (warn) {
+      el.syncWarn.textContent = 'The host is watching a different title — sync is paused. Open the same title to sync up, or keep watching on your own.';
+    }
+  }
 
   // Detected stream on this tab.
   if (el.streamInfo) {
