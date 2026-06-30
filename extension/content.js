@@ -8,6 +8,8 @@
 //   <base>/state            retained  host -> all : { from, isPlaying, time, ts }   (1s heartbeat)
 //   <base>/control                    host -> all : { from, action, time, ts }      (instant play/pause/seek)
 //   <base>/host             retained  anyone      : "<clientId>"  (explicit host designation)
+//   <base>/hostreq                    member -> host : { from, name }  (ask for host control)
+//   <base>/hostresp                   host -> member : { to, accepted } (approve/deny request)
 //   <base>/presence/<id>    retained  each client : "<name>" ('' clears it on leave via MQTT will)
 //
 // Host election is deterministic: if the designated host (<base>/host) is present,
@@ -37,11 +39,18 @@ const state = {
   connection: 'disconnected', // 'disconnected' | 'connecting' | 'connected'
   lastState: null,
   localMedia: null, // most recent snapshot from the page bridge: {isPlaying,time,kind,live,epoch}
+  // Host hand-off is request/approve based (no silent takeover):
+  incomingRequest: null, // host side: { from, name, ts } — someone asking to host
+  outgoingRequest: null, // requester side: { ts } — our pending request
+  hostNotice: null, // requester side: 'denied' | 'timeout' | 'accepted' | null
 };
 
 let suppressUntil = 0;
 let heartbeatTimer = null;
+let requestTimer = null;
 let pageReady = false;
+
+const HOST_REQUEST_TIMEOUT_MS = 20000; // give up waiting for the host's decision
 
 const base = () => `2gather/${state.room}`;
 
@@ -53,6 +62,14 @@ function toPage(msg) {
 }
 
 window.addEventListener('message', (e) => {
+  try {
+    handlePageMessage(e);
+  } catch {
+    // Swallow — never surface errors from arbitrary pages' message traffic.
+  }
+});
+
+function handlePageMessage(e) {
   if (e.source !== window) return;
   const d = e.data;
   if (!d || d.source !== FROM_PAGE) return;
@@ -84,7 +101,7 @@ window.addEventListener('message', (e) => {
       publishState(d);
     }
   }
-});
+}
 
 function applyRemote(fn) {
   suppressUntil = Date.now() + SUPPRESS_WINDOW_MS;
@@ -144,6 +161,8 @@ function connect() {
       `${base()}/state`,
       `${base()}/control`,
       `${base()}/host`,
+      `${base()}/hostreq`,
+      `${base()}/hostresp`,
       `${base()}/presence/+`,
     ]);
     // Announce ourselves (retained so others see us immediately).
@@ -161,6 +180,7 @@ function connect() {
 
 function disconnect() {
   stopHeartbeat();
+  clearRequestTimer();
   if (state.client) {
     try {
       // Politely clear our retained presence, then close.
@@ -174,6 +194,9 @@ function disconnect() {
   state.isHost = false;
   state.hostId = null;
   state.designatedHostId = null;
+  state.incomingRequest = null;
+  state.outgoingRequest = null;
+  state.hostNotice = null;
   state.presence.clear();
   state.connection = 'disconnected';
   pushStatus();
@@ -183,12 +206,25 @@ function disconnect() {
 // MQTT message handling
 // ---------------------------------------------------------------------------
 function handleMqtt(topic, payload) {
+  try {
+    routeMqtt(topic, payload);
+  } catch {
+    // Never let a malformed message bubble up as an uncaught error.
+  }
+}
+
+function routeMqtt(topic, payload) {
   const b = base();
 
   if (topic.startsWith(`${b}/presence/`)) {
     const id = topic.slice(`${b}/presence/`.length);
-    if (payload === '') state.presence.delete(id);
-    else state.presence.set(id, payload);
+    if (payload === '') {
+      state.presence.delete(id);
+      // Drop a pending request from someone who just left.
+      if (state.incomingRequest && state.incomingRequest.from === id) state.incomingRequest = null;
+    } else {
+      state.presence.set(id, payload);
+    }
     electHost();
     pushStatus();
     return;
@@ -197,6 +233,28 @@ function handleMqtt(topic, payload) {
   if (topic === `${b}/host`) {
     state.designatedHostId = payload || null;
     electHost();
+    pushStatus();
+    return;
+  }
+
+  if (topic === `${b}/hostreq`) {
+    const msg = safeParse(payload);
+    if (!msg || msg.from === clientId) return;
+    // Only the current host entertains takeover requests.
+    if (!state.isHost) return;
+    state.incomingRequest = { from: msg.from, name: msg.name || 'A member', ts: Date.now() };
+    pushStatus();
+    return;
+  }
+
+  if (topic === `${b}/hostresp`) {
+    const msg = safeParse(payload);
+    if (!msg || msg.to !== clientId) return; // not addressed to us
+    clearRequestTimer();
+    state.outgoingRequest = null;
+    // On accept, the retained <base>/host update makes us host via electHost();
+    // we just record the outcome for the popup to show.
+    state.hostNotice = msg.accepted ? 'accepted' : 'denied';
     pushStatus();
     return;
   }
@@ -237,6 +295,15 @@ function electHost() {
   state.hostId = host;
   state.isHost = host === clientId;
 
+  if (state.isHost) {
+    // We're host now: any request we had outstanding is moot.
+    state.outgoingRequest = null;
+    clearRequestTimer();
+  } else {
+    // Only the host tracks incoming takeover requests.
+    state.incomingRequest = null;
+  }
+
   if (state.isHost && !wasHost) {
     // Took over hosting: publish current player state and start heartbeating.
     startHeartbeat();
@@ -244,6 +311,59 @@ function electHost() {
   } else if (!state.isHost && wasHost) {
     stopHeartbeat();
   }
+}
+
+// ---------------------------------------------------------------------------
+// Host hand-off (request / approve)
+// ---------------------------------------------------------------------------
+function requestHostControl() {
+  // Nothing to do if we're already host or there's no host to ask.
+  if (state.isHost || !state.hostId || state.connection !== 'connected') return;
+  state.outgoingRequest = { ts: Date.now() };
+  state.hostNotice = null;
+  publish(`${base()}/hostreq`, { from: clientId, name: state.name, ts: Date.now() });
+  startRequestTimer();
+  pushStatus();
+}
+
+function respondToRequest(accept) {
+  if (!state.isHost || !state.incomingRequest) return;
+  const to = state.incomingRequest.from;
+  if (accept) {
+    // Designate the requester as the new host; the retained topic hands control over.
+    state.designatedHostId = to;
+    publish(`${base()}/host`, to, { retain: true });
+    publish(`${base()}/hostresp`, { from: clientId, to, accepted: true, ts: Date.now() });
+    state.incomingRequest = null;
+    electHost(); // we step down to member
+  } else {
+    publish(`${base()}/hostresp`, { from: clientId, to, accepted: false, ts: Date.now() });
+    state.incomingRequest = null;
+  }
+  pushStatus();
+}
+
+function clearHostRequest() {
+  state.outgoingRequest = null;
+  state.hostNotice = null;
+  clearRequestTimer();
+  pushStatus();
+}
+
+function startRequestTimer() {
+  clearRequestTimer();
+  requestTimer = setTimeout(() => {
+    if (state.outgoingRequest) {
+      state.outgoingRequest = null;
+      state.hostNotice = 'timeout';
+      pushStatus();
+    }
+  }, HOST_REQUEST_TIMEOUT_MS);
+}
+
+function clearRequestTimer() {
+  clearTimeout(requestTimer);
+  requestTimer = null;
 }
 
 function applyControl(msg) {
@@ -337,6 +457,10 @@ function statusSnapshot() {
     isHost: state.isHost,
     members: [...state.presence.entries()].map(([id, name]) => ({ id, name, isHost: id === state.hostId })),
     media: state.localMedia ? { kind: state.localMedia.kind, live: state.localMedia.live, hasVideo: true } : { kind: 'none', live: false, hasVideo: false },
+    // Host hand-off UI state:
+    incomingRequest: state.incomingRequest ? { from: state.incomingRequest.from, name: state.incomingRequest.name } : null,
+    outgoingRequest: !!state.outgoingRequest,
+    hostNotice: state.hostNotice,
     latencyMs: 0,
   };
 }
@@ -373,12 +497,21 @@ chrome.runtime.onMessage.addListener((req, _sender, sendResponse) => {
       sendResponse(statusSnapshot());
       break;
 
-    case 'claimHost':
-      // Designate ourselves as host for everyone.
-      state.designatedHostId = clientId;
-      publish(`${base()}/host`, clientId, { retain: true });
-      electHost();
-      pushStatus();
+    case 'requestHost':
+      // Ask the current host for control (they must approve).
+      requestHostControl();
+      sendResponse(statusSnapshot());
+      break;
+
+    case 'respondHost':
+      // Host approves or denies a pending takeover request.
+      respondToRequest(!!req.accept);
+      sendResponse(statusSnapshot());
+      break;
+
+    case 'clearHostRequest':
+      // Cancel our outstanding request or dismiss a result notice.
+      clearHostRequest();
       sendResponse(statusSnapshot());
       break;
 

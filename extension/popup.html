@@ -57,7 +57,22 @@
       <div class="label members-label">In this room</div>
       <ul id="members" class="members"></ul>
 
-      <button id="claimBtn" class="secondary">Take host control</button>
+      <!-- Incoming host request (shown to the current host) -->
+      <div id="incomingReq" class="hostreq hidden">
+        <span id="incomingReqText" class="hostreq-text"></span>
+        <div class="hostreq-actions">
+          <button id="acceptHostBtn" class="primary">Accept</button>
+          <button id="denyHostBtn" class="ghost">Deny</button>
+        </div>
+      </div>
+
+      <!-- Outgoing request / result (shown to the requester) -->
+      <div id="reqStatus" class="reqstatus hidden">
+        <span id="reqStatusText"></span>
+        <button id="cancelReqBtn" class="ghost">Cancel</button>
+      </div>
+
+      <button id="claimBtn" class="secondary">Request host control</button>
       <button id="leaveBtn" class="ghost">Leave room</button>
       <p class="hint" id="roleHint"></p>
     </section>

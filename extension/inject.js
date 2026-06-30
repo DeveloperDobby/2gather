@@ -239,22 +239,26 @@
     const data = e.data;
     if (!data || data.source !== FROM_CONTENT) return;
 
-    switch (data.cmd) {
-      case 'play':
-        play();
-        break;
-      case 'pause':
-        pause();
-        break;
-      case 'seek':
-        seek(data.time);
-        break;
-      case 'seekEpoch':
-        seekEpoch(data.epoch);
-        break;
-      case 'getState':
-        postState();
-        break;
+    try {
+      switch (data.cmd) {
+        case 'play':
+          play();
+          break;
+        case 'pause':
+          pause();
+          break;
+        case 'seek':
+          seek(data.time);
+          break;
+        case 'seekEpoch':
+          seekEpoch(data.epoch);
+          break;
+        case 'getState':
+          postState();
+          break;
+      }
+    } catch {
+      // Player APIs vary across sites; never throw out of the bridge.
     }
   });
 
