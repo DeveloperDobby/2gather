@@ -1,0 +1,142 @@
+// 2gather — popup UI
+// Talks to the content script on the active Netflix tab via chrome.tabs.sendMessage,
+// and listens for status snapshots the content script pushes.
+
+const $ = (id) => document.getElementById(id);
+
+const el = {
+  dot: $('dot'),
+  notice: $('notice'),
+  joinView: $('join-view'),
+  roomView: $('room-view'),
+  name: $('name'),
+  room: $('room'),
+  serverUrl: $('serverUrl'),
+  joinBtn: $('joinBtn'),
+  roomCode: $('roomCode'),
+  roleBadge: $('roleBadge'),
+  connText: $('connText'),
+  latency: $('latency'),
+  members: $('members'),
+  claimBtn: $('claimBtn'),
+  leaveBtn: $('leaveBtn'),
+  roleHint: $('roleHint'),
+};
+
+let activeTabId = null;
+
+async function getNetflixTab() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  return tab;
+}
+
+function sendToTab(payload) {
+  return new Promise((resolve) => {
+    if (activeTabId == null) return resolve(null);
+    chrome.tabs.sendMessage(activeTabId, payload, (resp) => {
+      void chrome.runtime.lastError; // ignore "no receiver"
+      resolve(resp);
+    });
+  });
+}
+
+function showNotice(text) {
+  if (!text) {
+    el.notice.classList.add('hidden');
+    return;
+  }
+  el.notice.textContent = text;
+  el.notice.classList.remove('hidden');
+}
+
+function render(status) {
+  if (!status) return;
+
+  el.dot.className = `dot ${status.connection}`;
+  el.dot.title = status.connection;
+
+  const inRoom = !!status.room && status.connection !== 'disconnected';
+  el.joinView.classList.toggle('hidden', inRoom);
+  el.roomView.classList.toggle('hidden', !inRoom);
+
+  if (!inRoom) {
+    if (status.name) el.name.value = status.name;
+    if (status.serverUrl) el.serverUrl.value = status.serverUrl;
+    return;
+  }
+
+  el.roomCode.textContent = status.room;
+  el.roleBadge.textContent = status.isHost ? 'Host' : 'Member';
+  el.roleBadge.classList.toggle('host', status.isHost);
+
+  el.connText.textContent =
+    status.connection === 'connected' ? 'Connected' : status.connection === 'connecting' ? 'Connecting…' : 'Disconnected';
+  el.latency.textContent = status.latencyMs ? `~${status.latencyMs}ms` : '';
+
+  el.members.innerHTML = '';
+  for (const m of status.members || []) {
+    const li = document.createElement('li');
+    li.textContent = m.name;
+    if (m.isHost) {
+      const crown = document.createElement('span');
+      crown.className = 'crown';
+      crown.textContent = 'HOST';
+      li.appendChild(crown);
+    }
+    el.members.appendChild(li);
+  }
+
+  el.claimBtn.disabled = status.isHost;
+  el.roleHint.textContent = status.isHost
+    ? 'You control playback. Play, pause and seek sync to everyone.'
+    : "You're following the host. Your player auto-syncs to theirs.";
+}
+
+// ---- Events ----------------------------------------------------------------
+el.joinBtn.addEventListener('click', async () => {
+  const room = el.room.value.trim();
+  if (!room) {
+    el.room.focus();
+    return;
+  }
+  const resp = await sendToTab({
+    action: 'join',
+    room,
+    name: el.name.value.trim() || 'Guest',
+    serverUrl: el.serverUrl.value.trim() || undefined,
+  });
+  if (resp) render(resp);
+});
+
+el.leaveBtn.addEventListener('click', async () => {
+  const resp = await sendToTab({ action: 'leave' });
+  if (resp) render(resp);
+});
+
+el.claimBtn.addEventListener('click', async () => {
+  await sendToTab({ action: 'claimHost' });
+});
+
+// Live updates pushed by the content script.
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg?.type === 'status') render(msg);
+});
+
+// ---- Init ------------------------------------------------------------------
+(async () => {
+  const tab = await getNetflixTab();
+  if (!tab || !/^https:\/\/www\.netflix\.com\/watch\//.test(tab.url || '')) {
+    showNotice('Open a Netflix title (a netflix.com/watch page) first, then reopen this popup.');
+    el.joinView.classList.add('hidden');
+    return;
+  }
+  activeTabId = tab.id;
+
+  // Prefill from saved settings.
+  const cfg = await chrome.storage.local.get(['name', 'serverUrl']);
+  if (cfg.name) el.name.value = cfg.name;
+  el.serverUrl.value = cfg.serverUrl || 'ws://localhost:8080';
+
+  const status = await sendToTab({ action: 'getStatus' });
+  if (status) render(status);
+})();

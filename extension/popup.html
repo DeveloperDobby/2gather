@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>2gather</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <h1>2gather</h1>
+      <span id="dot" class="dot" title="disconnected"></span>
+    </header>
+
+    <p id="notice" class="notice hidden"></p>
+
+    <!-- Join form -->
+    <section id="join-view">
+      <label class="field">
+        <span>Your name</span>
+        <input id="name" type="text" placeholder="e.g. Alex" maxlength="40" />
+      </label>
+      <label class="field">
+        <span>Room code</span>
+        <input id="room" type="text" placeholder="e.g. MOVIE-NIGHT" autocomplete="off" />
+      </label>
+      <details class="advanced">
+        <summary>Advanced</summary>
+        <label class="field">
+          <span>Sync server</span>
+          <input id="serverUrl" type="text" placeholder="ws://localhost:8080" />
+        </label>
+      </details>
+      <button id="joinBtn" class="primary">Join room</button>
+      <p class="hint">First person to join becomes the host. Share the room code with friends.</p>
+    </section>
+
+    <!-- In-room view -->
+    <section id="room-view" class="hidden">
+      <div class="room-head">
+        <div>
+          <div class="label">Room</div>
+          <div id="roomCode" class="room-code">—</div>
+        </div>
+        <span id="roleBadge" class="badge">Member</span>
+      </div>
+
+      <div class="meta">
+        <span id="connText">Connecting…</span>
+        <span id="latency" class="latency"></span>
+      </div>
+
+      <div class="label members-label">In this room</div>
+      <ul id="members" class="members"></ul>
+
+      <button id="claimBtn" class="secondary">Take host control</button>
+      <button id="leaveBtn" class="ghost">Leave room</button>
+      <p class="hint" id="roleHint"></p>
+    </section>
+
+    <script src="popup.js"></script>
+  </body>
+</html>
