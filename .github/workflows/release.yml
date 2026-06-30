@@ -1,0 +1,88 @@
+name: Release extension
+
+# Packages the unpacked Chrome/Edge extension into a single zip and attaches it
+# to a GitHub Release so users can download just what they need to "Load unpacked".
+#
+# IMPORTANT: this workflow deliberately does NOT use actions/upload-artifact.
+# Actions storage is full, so the zip is uploaded ONLY as a Release asset
+# (via the GitHub CLI), which is stored separately from Actions artifacts.
+
+on:
+  # Tag the repo (e.g. `git tag v1.1.0 && git push origin v1.1.0`) to cut a release.
+  push:
+    tags:
+      - 'v*'
+  # Or run it by hand from the Actions tab and type the version.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to create/update (e.g. v1.1.0)'
+        required: true
+        default: 'v1.1.0'
+
+permissions:
+  contents: write # required to create releases and upload release assets
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "asset=2gather-extension-${TAG}.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Package extension (only the files needed to load it)
+        run: |
+          set -euo pipefail
+          # Zip the contents of extension/ at the archive root so users can load the
+          # unzipped folder directly. Excludes editor/OS cruft just in case.
+          ( cd extension && zip -r "../${{ steps.ver.outputs.asset }}" . \
+              -x '*.DS_Store' -x '__MACOSX/*' -x '*/.git/*' )
+          echo "Packaged contents:"
+          unzip -l "${{ steps.ver.outputs.asset }}"
+
+      - name: Write release notes
+        run: |
+          cat > release-notes.md <<'EOF'
+          ## 2gather — Watch Together (unpacked extension)
+
+          Download the attached **`.zip`**, unzip it, then in Chrome / Edge:
+
+          1. Open `chrome://extensions`
+          2. Enable **Developer mode** (top-right)
+          3. Click **Load unpacked** and select the unzipped folder
+
+          The zip contains only the files required to run the extension.
+          EOF
+
+      - name: Publish to GitHub Release (NOT to Actions storage)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.ver.outputs.tag }}"
+          ASSET="${{ steps.ver.outputs.asset }}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG exists — replacing asset."
+            gh release upload "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            echo "Creating release $TAG."
+            gh release create "$TAG" "$ASSET" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "2gather $TAG" \
+              --notes-file release-notes.md
+          fi
