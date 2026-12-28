@@ -6,6 +6,12 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "검사 통과 후 기본 브랜치의 실행 커밋을 베타 릴리스로 게시"
+        type: boolean
+        default: true
+        required: false
 
 permissions:
   contents: read
@@ -19,6 +25,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check manual publish branch
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
+            echo "::error::기본 브랜치에서 게시하세요. 다른 브랜치에서는 게시 옵션을 끄고 검사만 실행할 수 있습니다."
+            exit 1
+          fi
       - name: Match release tag to VERSION
         if: github.ref_type == 'tag'
         run: test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
@@ -79,12 +94,20 @@ jobs:
           python3 -m pip install playwright==1.62.0
           python3 -m playwright install --with-deps chromium webkit
           sudo apt-get install -y ffmpeg
-      - run: CHROMIUM_PATH='' python3 tests/browser.py
-      - run: python3 tests/mobile_web.py
+      - name: Chromium playback in two tabs
+        run: python3 -u tests/browser.py
+      - name: Rooms on Chromium and WebKit
+        run: python3 -u tests/mobile_web.py
 
   release:
     name: Publish prerelease
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish &&
+       github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch)
+    concurrency:
+      group: 2gather-beta-publish
+      cancel-in-progress: false
     needs: [build, browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -94,20 +117,89 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: 2gather-beta
           path: packages
-      - name: Verify assets and create prerelease
+      - name: Verify tested commit, version and release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$(cat VERSION)"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]
+          [[ "$(git rev-parse HEAD)" == "$(git rev-parse "$GITHUB_SHA^{commit}")" ]]
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_REF" == "refs/tags/$tag" ]]
+          fi
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            if [[ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$(git rev-parse HEAD)" ]]; then
+              echo "::error::$tag 태그가 다른 커밋을 가리킵니다. 기존 태그를 유지하고 새 베타 버전을 준비하세요."
+              exit 1
+            fi
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            echo "::error::게시할 태그를 찾지 못했습니다."
+            exit 1
+          fi
+          cd packages
+          sha256sum --check --strict SHA256SUMS.txt
+          test "$(wc -l < SHA256SUMS.txt)" -eq 9
+          diff -u <(cut -c 67- SHA256SUMS.txt | LC_ALL=C sort) <(printf '%s\n' 2gather-* | LC_ALL=C sort)
+      - name: Create beta or complete its missing assets
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
-          (cd packages && sha256sum --check SHA256SUMS.txt)
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "An existing release was found. Keeping the manual release and its assets."
-            exit 0
+          set -euo pipefail
+          tag="v$(cat VERSION)"
+          assets=(packages/2gather-* packages/SHA256SUMS.txt)
+          existing="$(mktemp -d)"
+          if gh release view "$tag" --json isDraft,assets > "$existing/release.json"; then
+            if jq -e '.isDraft' "$existing/release.json" >/dev/null; then
+              echo "::error::같은 태그의 초안이 있습니다. Releases에서 초안을 검토하세요. 자동으로 공개하지 않았습니다."
+              exit 1
+            fi
+            # Only repair the same commit. Compare every existing file before writing.
+            test "$(git rev-parse "refs/tags/$tag^{commit}")" = "$(git rev-parse HEAD)"
+            missing=()
+            for file in "${assets[@]}"; do
+              name="${file##*/}"
+              if jq -e --arg n "$name" 'any(.assets[]; .name == $n)' "$existing/release.json" >/dev/null; then
+                gh release download "$tag" --pattern "$name" --dir "$existing"
+                if ! cmp -s "$file" "$existing/$name"; then
+                  echo "::error::$name 내용이 기존 파일과 다릅니다. 첨부 파일을 변경하지 않았습니다."
+                  exit 1
+                fi
+              else
+                missing+=("$file")
+              fi
+            done
+            if (( ${#missing[@]} )); then
+              gh release upload "$tag" "${missing[@]}"
+            else
+              echo "All 10 assets already match."
+            fi
+          else
+            if git show-ref --verify --quiet "refs/tags/$tag"; then
+              target=(--verify-tag)
+            else
+              # Manual runs can create a tag, always at the commit that passed CI.
+              test "$GITHUB_EVENT_NAME" = workflow_dispatch
+              target=(--target "$(git rev-parse HEAD)")
+            fi
+            gh release create "$tag" "${assets[@]}" "${target[@]}" --prerelease \
+              --title "2gather $tag" --notes-file .github/RELEASE_NOTES.md
           fi
-          gh release create "$GITHUB_REF_NAME" packages/* \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
-            --title "2gather $GITHUB_REF_NAME" --notes-file .github/RELEASE_NOTES.md
+          gh release view "$tag" --json url,assets > "$existing/published.json"
+          for file in "${assets[@]}"; do
+            name="${file##*/}"
+            size="$(stat --format=%s "$file")"
+            if ! jq -e --arg n "$name" --argjson s "$size" 'any(.assets[]; .name == $n and .size == $s)' "$existing/published.json" >/dev/null; then
+              echo "::error::릴리스에서 $name 파일 또는 크기를 확인하지 못했습니다."
+              exit 1
+            fi
+          done
+          url="$(jq -er .url "$existing/published.json")"
+          printf '### [2gather %s](%s)\n\nCommit `%s` · 9 packages and SHA256SUMS.txt\n' \
+            "$tag" "$url" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
