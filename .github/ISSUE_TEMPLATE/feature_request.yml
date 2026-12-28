@@ -1,0 +1,17 @@
+name: 기능 제안
+description: 시청, 초대, 운영 중 개선할 점을 제안해 주세요.
+title: "[제안] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 어떤 상황에서 불편했나요?
+      description: 사용한 환경과 역할을 알려 주세요. 계정과 초대 정보는 제외해 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 어떤 동작을 원하시나요?
+    validations:
+      required: true
