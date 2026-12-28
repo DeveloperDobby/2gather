@@ -1,0 +1,10 @@
+{
+  "scenario": "simulated VOD, pre-correction, 12 clients x 600 seconds",
+  "samples": 6915,
+  "missed": 285,
+  "stalls": 72,
+  "seeks": 84,
+  "median_ms": 51,
+  "p95_ms": 79,
+  "max_ms": 30001
+}

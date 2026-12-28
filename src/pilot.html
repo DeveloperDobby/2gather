@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2gather · 베타 동기화 측정</title>
+<style>
+:root{font:16px/1.55 system-ui,-apple-system,"Malgun Gothic",sans-serif;color:#18223c;background:#f4f6fb;font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}body{margin:0;word-break:keep-all}header{background:#19193d;color:#fff}main,header div{width:min(1050px,100%);padding:22px clamp(18px,5vw,52px);margin:auto}
+header div{display:flex;align-items:center;gap:12px;font-size:20px;font-weight:760;letter-spacing:-.5px}
+header b{display:grid;place-items:center;width:32px;height:32px;background:#8066ff;border-radius:10px;font-size:14px}
+header span{font-size:13px;color:#d2cfff;margin-left:auto;letter-spacing:.02em}
+h1{font-size:clamp(26px,5vw,36px);line-height:1.2;letter-spacing:-1.2px;margin:20px 0 10px}p{font-size:15px;color:#54627b;margin:6px 0 20px}
+textarea,button{font:inherit;border-radius:12px;border:1px solid #d6deef;background:white;padding:12px}
+textarea{width:100%;resize:vertical;height:125px;font:14px/1.4 monospace;padding:16px}
+button{color:#263759;cursor:pointer;font-weight:650;font-size:15px;padding:12px 20px;margin:8px 4px 0 0}
+#go{background:#543fc7;color:white;border-color:#543fc7}button:hover{filter:brightness(.94)}
+:focus-visible{outline:3px solid #8e80ea;outline-offset:2px}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:24px 0 12px}
+.metrics>div,.table{background:white;border:1px solid #e1e6f1;border-radius:16px;overflow:auto}
+.metrics>div{padding:16px;color:#53617a;font-size:13px}
+strong{display:block;color:#282558;font-size:clamp(19px,2.6vw,26px);margin-top:3px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:15px;text-align:right;white-space:nowrap}
+th{color:#536079;font-weight:560}th:first-child,td:first-child{text-align:left}
+td{border-top:1px solid #eaeef5}td[data-ok=true]{color:#09795c}td[data-ok=false],#error{color:#b03039}
+footer{padding-top:20px;font-size:13px;color:#586886}#error:empty{display:none}
+@media(max-width:700px){.metrics{grid-template-columns:repeat(2,1fr)}header span{font-size:12px}}
+</style>
+</head>
+<body>
+<header><div><b>▶</b>2gather <span>3.0.0 베타 · 로컬 분석</span></div></header>
+<main>
+<h1>같이 보는 화면은 얼마나 맞을까요?</h1>
+<p>참여자 패널의 <b>동기화 측정 → 측정 결과 복사</b>로 얻은 JSON을 한 줄에 하나씩 붙여 넣으세요. 세션마다 마지막 보고서 한 건만 사용하세요. 입력값은 이 페이지 안에서만 처리합니다.</p>
+<textarea id="source" autocomplete="off" spellcheck="false" aria-label="동기화 결과" placeholder="참여자별 측정 결과를 여기에 붙여 넣으세요."></textarea>
+<button id="go">측정 결과 분석</button><button id="erase">입력 지우기</button>
+<p id="error" role="alert"></p>
+<section id="output" aria-live="polite" hidden>
+<div class="metrics"><div>정상 재생 표본<strong id="n"></strong></div><div>중앙값<strong id="median"></strong></div><div>95백분위<strong id="p95"></strong></div><div>최대 오차<strong id="max"></strong></div></div>
+<p id="note"></p>
+<div class="table">
+<table><thead><tr><th>국가 쌍 · 브라우저 · 연결</th><th>보고서</th><th>표본</th><th>중앙값</th><th>95백분위</th><th>최대</th><th>판정</th></tr></thead><tbody id="rows"></tbody></table>
+</div>
+</section>
+<footer>일반 재생 중 보정 전 절대 오차를 합쳐 계산합니다. 그룹별 60회부터 중앙값 250ms 이하와 95백분위 1초 이하를 모두 만족하면 목표 이내로 표시합니다. 국가 정보는 참여자의 선택 입력이며 브라우저는 추정값입니다. 서로 다른 실행 시간을 감안해 그룹별 결과도 확인하세요.</footer>
+</main>
+<script>/* PILOT_SCRIPT */</script>
+</body></html>

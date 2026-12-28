@@ -1,0 +1,120 @@
+{
+  "scenario": "simulated VOD, synthetic transport and playback, absolute error before correction",
+  "clients": 12,
+  "hoursPerClient": 6,
+  "rateHz": 1,
+  "seed": 60251,
+  "profiles": [
+    {
+      "name": "short",
+      "latency": [
+        10,
+        80
+      ],
+      "loss": 0.01,
+      "jitter": 15,
+      "segments": {
+        "startup": {
+          "n": 240,
+          "medianMs": 72,
+          "p95Ms": 20031,
+          "maxMs": 30000,
+          "aboveOneSec": 24
+        },
+        "buffering": {
+          "n": 1034,
+          "medianMs": 2103,
+          "p95Ms": 3110,
+          "maxMs": 3121,
+          "aboveOneSec": 948
+        },
+        "steady": {
+          "n": 82564,
+          "medianMs": 83,
+          "p95Ms": 113,
+          "maxMs": 23114,
+          "aboveOneSec": 392
+        }
+      },
+      "dropped": 849,
+      "interrupted": 576,
+      "ads": 1137,
+      "seeks": 416,
+      "withinTarget": true
+    },
+    {
+      "name": "variable",
+      "latency": [
+        60,
+        350
+      ],
+      "loss": 0.05,
+      "jitter": 85,
+      "segments": {
+        "startup": {
+          "n": 240,
+          "medianMs": 57,
+          "p95Ms": 20042,
+          "maxMs": 30000,
+          "aboveOneSec": 24
+        },
+        "buffering": {
+          "n": 990,
+          "medianMs": 2045,
+          "p95Ms": 3060,
+          "maxMs": 3086,
+          "aboveOneSec": 909
+        },
+        "steady": {
+          "n": 79301,
+          "medianMs": 47,
+          "p95Ms": 70,
+          "maxMs": 23057,
+          "aboveOneSec": 392
+        }
+      },
+      "dropped": 4194,
+      "interrupted": 576,
+      "ads": 1099,
+      "seeks": 416,
+      "withinTarget": true
+    },
+    {
+      "name": "high-delay",
+      "latency": [
+        220,
+        950
+      ],
+      "loss": 0.12,
+      "jitter": 350,
+      "segments": {
+        "startup": {
+          "n": 240,
+          "medianMs": 171,
+          "p95Ms": 20000,
+          "maxMs": 30000,
+          "aboveOneSec": 24
+        },
+        "buffering": {
+          "n": 916,
+          "medianMs": 1996,
+          "p95Ms": 3052,
+          "maxMs": 3158,
+          "aboveOneSec": 754
+        },
+        "steady": {
+          "n": 73447,
+          "medianMs": 42,
+          "p95Ms": 129,
+          "maxMs": 23033,
+          "aboveOneSec": 392
+        }
+      },
+      "dropped": 10218,
+      "interrupted": 576,
+      "ads": 1003,
+      "seeks": 416,
+      "withinTarget": true
+    }
+  ]
+}

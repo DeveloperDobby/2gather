@@ -1,0 +1,9 @@
+{
+  "scenario": "TLS loopback, local upstream fixture",
+  "clients": 8,
+  "peak": 8,
+  "verified_MiB": 16,
+  "elapsed_ms": 136.2,
+  "aggregate_MiB_s": 117.45,
+  "setup_p95_ms": 26.93
+}

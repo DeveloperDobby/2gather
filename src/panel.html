@@ -1,0 +1,165 @@
+<style>
+  :host{color-scheme:dark}
+  *{box-sizing:border-box}
+  :where(button,input,select){font:inherit}
+  [hidden]{display:none!important}
+  #shell{font:14px/1.45 system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;color:#f1f5fc;display:grid;gap:10px;justify-items:end;letter-spacing:normal;text-align:left}
+  button,select{cursor:pointer;border:1px solid #42516d;background:#24324c;color:#f1f5fc;border-radius:10px;min-height:42px;padding:8px 12px;font-weight:600}
+  button:disabled{opacity:.48;cursor:default}
+  button:hover:not(:disabled){filter:brightness(1.13)}
+  button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid #92d4ff;outline-offset:2px}
+  #launch,#join,#tap{background:#5144cf;border-color:#8277fc;color:white;font-weight:700}
+  #launch{border-radius:24px;padding:10px 18px;box-shadow:0 6px 24px #06082666;display:flex;align-items:center;gap:9px}
+  #launch::before{content:"";display:block;clip-path:polygon(0 0,100% 50%,0 100%);background:white;width:10px;height:12px}
+  #launch[data-online="true"]::before{clip-path:none;border-radius:50%;background:#72f3c7;width:9px;height:9px}
+  #panel{background:#131b2e;border:1px solid #465274;border-radius:18px;padding:16px;width:min(350px,calc(100vw - 26px));max-height:75vh;max-height:75dvh;overflow:auto;overscroll-behavior:contain;box-shadow:0 12px 40px #0007}
+  header,.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+  header{font-size:19px;font-weight:750;margin-bottom:12px}
+  #lang,#close{font-size:13px;padding:6px 9px;min-height:34px}
+  #close{font-size:20px;line-height:1;width:36px}
+  label{display:block;font-size:13px;color:#c6d1e8;margin:11px 0 5px}
+  input:not([type="checkbox"]),#favorites{width:100%;font-size:16px;background:#0d1425;color:#fff;border:1px solid #465677;border-radius:9px;padding:10px;min-height:44px;min-width:0}
+  #code{font-family:ui-monospace,monospace}
+  p{margin:8px 0;overflow-wrap:anywhere}
+  small,summary,#metrics{color:#bdc9e1;font-size:12px}
+  a{color:#c7c4ff;overflow-wrap:anywhere}
+  #members{padding:0;max-height:145px;overflow:auto;list-style:none}
+  #members li{padding:5px 0;overflow-wrap:anywhere}
+  #members button,#queueList button{padding:4px 8px;font-size:12px;min-height:34px}
+  #status{color:#bdb6ff;font-weight:600;margin:0}
+  #media{font-size:12px;color:#b0bfdc;margin:3px 0 11px}
+  #notice{color:#ffdb9c}
+  #notice:empty{display:none}
+  #join,#leave{width:100%;margin-top:12px;min-height:46px}
+  #leave{color:#ffccd2;background:transparent;border-color:#624050}
+  summary{cursor:pointer;padding:10px 0;font-size:13px}
+  details{border-top:1px solid #2b3852}
+  .topgap{margin-top:9px}
+  .row>button{flex:1}
+  .choice{display:flex;gap:10px;align-items:flex-start;background:#202c49;border-radius:11px;padding:12px;color:#f0f2ff;font-weight:600;cursor:pointer}
+  .choice small{display:block;font-weight:400;margin-top:3px}
+  #autoOpen{accent-color:#8375ff;width:19px;height:19px;flex-shrink:0;margin:1px 0 0}
+  #connectRow{border-top:1px solid #394864;padding-top:10px;margin-top:10px}
+  #connectOptions{width:100%;min-height:36px;font-size:13px}
+  #connectState{color:#90e8d4;font-size:13px;overflow-wrap:anywhere}
+  #tip{font-size:12px;margin-bottom:0;text-align:center;color:#aebed9}
+  #chatLog{max-height:145px;overflow:auto;overflow-wrap:anywhere}
+  #reactions{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+  #reactions button{padding:6px 9px}
+  #assist{width:min(350px,calc(100vw - 26px));border-radius:14px;background:#16233c;border:1px solid #516493;padding:12px;box-shadow:0 6px 24px #06082655}
+  #assistText{margin:0}
+  #tap,#openTitle{display:block;width:100%;margin-top:10px;text-align:center}
+  #openTitle{font-weight:600;text-decoration:underline}
+  @media(max-height:550px){#panel{max-height:48vh;max-height:48dvh}#assist{max-height:27vh;overflow:auto}}
+  #diagnostics,#alternatives{margin-top:10px}
+  #proposal,#connectionHint{background:#233454;padding:10px;border-radius:10px;margin:8px 0}
+  #proposal button,#reportCopy,#tryOthers{width:100%;margin-top:8px}
+  #proposal button{background:#5347d5}
+  #diagText{font-variant-numeric:tabular-nums}
+  #diagNote{display:block;margin-top:8px}
+  #reportOutput{width:100%;min-height:76px;background:#0d1425;color:#fff;resize:vertical}
+  #queueList .poll{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
+  #queueList li{margin-bottom:12px}
+  #reportState{color:#93f2cd}
+  #restoreProfile{width:100%;background:#5347d5}
+  #shell{max-height:calc(var(--tg-available,100dvh) - 28px);overflow-y:auto;overscroll-behavior:contain}
+  #panel{max-height:min(75dvh,calc(var(--tg-available,100dvh) - 84px))}
+  @media(pointer:coarse){
+    button,select,#members button,#queueList button,#close,#lang,#reactions button{min-height:44px;min-width:44px}
+    #shell{touch-action:manipulation}
+    #members,#queueList{padding-inline-start:0}
+    .choice{min-height:50px}
+  }
+  @media(max-width:380px){#panel{padding:12px}header{gap:4px}.row{gap:6px}}
+</style>
+<div id="shell">
+  <section id="panel" hidden aria-label="2gather">
+    <header>
+      <span>2gather</span>
+      <div class="row">
+        <select id="lang" aria-label="언어 / Language"><option value="ko">한국어</option><option value="en">English</option></select>
+        <button id="close" aria-label="접기 / Minimize">−</button>
+      </div>
+    </header>
+    <p id="status"></p>
+    <p id="media"></p>
+    <p id="connectState" role="status" hidden></p>
+    <button id="restoreProfile" hidden></button>
+    <div id="setup">
+      <label for="name" id="nameLabel"></label><input id="name" maxlength="40" value="Guest" autocomplete="off">
+      <label for="code" id="codeLabel"></label><input id="code" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <div class="row topgap"><button id="new"></button><button id="copy"></button></div>
+      <label class="choice" for="autoOpen">
+        <input id="autoOpen" type="checkbox" checked>
+        <span><span id="autoLabel"></span><small id="autoInfo"></small></span>
+      </label>
+      <div id="connectRow" hidden>
+        <label class="choice" for="useRelay"><input id="useRelay" type="checkbox" disabled>
+          <span><span id="relayLabel"></span><small id="relayScope"></small></span>
+        </label>
+        <button id="connectOptions">2gather Connect 설정 열기</button>
+      </div>
+      <button id="join"></button>
+      <p id="tip"></p>
+      <details class="topgap">
+        <summary id="savedLabel"></summary>
+        <select id="favorites" aria-label="즐겨찾기 / Favorites"></select>
+        <div class="row topgap"><button id="saveRoom"></button><button id="loadRoom"></button></div>
+      </details>
+      <details>
+        <summary id="brokerTitle"></summary>
+        <label id="brokerLabel" for="broker">WSS broker</label><input id="broker" autocapitalize="none" spellcheck="false">
+        <label id="userLabel" for="user">Broker username</label><input id="user" autocomplete="off">
+        <label id="passLabel" for="pass">Broker password</label><input id="pass" type="password" autocomplete="off">
+      </details>
+    </div>
+    <div id="active" hidden>
+      <p id="connectionHint" role="status" hidden></p>
+      <small id="managedHint" hidden></small>
+      <div id="proposal" hidden><strong id="chosenTitle"></strong><button id="acceptTitle"></button></div>
+      <button id="tryOthers" hidden></button>
+      <button id="skipResume" hidden></button>
+      <div class="row"><button id="share"></button><button id="request"></button></div>
+      <input id="manual" readonly hidden aria-label="Invite code">
+      <ul id="members"></ul><p id="metrics"></p><p id="readiness"></p>
+      <details>
+        <summary id="socialTitle"></summary>
+        <div id="chatLog" role="log" aria-live="polite"></div>
+        <div class="row"><input id="chatInput" maxlength="300" aria-label="Chat"><button id="chatSend"></button></div>
+        <div id="reactions"></div>
+      </details>
+      <details id="alternatives">
+        <summary id="queueTitle"></summary>
+        <small id="queueInfo"></small><ol id="queueList"></ol>
+        <div id="queueEdit">
+          <input id="queueName" maxlength="100" placeholder="Title" aria-label="Title">
+          <input id="queueURL" maxlength="300" placeholder="https://..." aria-label="URL"><button id="queueAdd"></button>
+        </div>
+      </details>
+      <details id="moderation">
+        <summary id="moderationTitle"></summary><button id="rotate"></button>
+        <p id="rotateHelp"></p><input id="rotation" readonly hidden aria-label="New invite code">
+      </details>
+      <div id="approval" hidden>
+        <p id="requester"></p><div class="row"><button id="yes"></button><button id="no"></button></div>
+      </div>
+      <button id="leave"></button>
+    </div>
+    <details id="diagnostics" hidden>
+      <summary id="diagLabel"></summary>
+      <p id="diagText"></p><small id="diagNote"></small>
+      <label id="pairLabel" for="pair"></label>
+      <input id="pair" maxlength="5" placeholder="KR-JP" spellcheck="false" autocomplete="off">
+      <button id="reportCopy"></button>
+      <textarea id="reportOutput" readonly hidden aria-label="동기화 수치 · Sync report"></textarea>
+      <small id="reportState" role="status"></small>
+    </details>
+    <p id="notice" role="status"></p>
+  </section>
+  <aside id="assist" hidden>
+    <p id="assistText" role="status"></p>
+    <button id="tap" hidden></button>
+    <a id="openTitle" hidden target="_blank" rel="noopener noreferrer"></a>
+  </aside>
+  <button id="launch" aria-label="2gather" aria-expanded="false" aria-controls="panel">2gather</button>
+</div>

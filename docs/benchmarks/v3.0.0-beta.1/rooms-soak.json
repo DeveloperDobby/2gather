@@ -1,0 +1,12 @@
+{
+  "scenario": "loopback WSS, synthetic messages, one forced server restart",
+  "clients": 6,
+  "seconds": 180.1,
+  "rounds": 1279,
+  "skipped_at_sender": 55,
+  "expected": 6120,
+  "delivered": 6120,
+  "controller_restored": true,
+  "bookmark_restored": true,
+  "restart_to_rebind_ms": 253
+}

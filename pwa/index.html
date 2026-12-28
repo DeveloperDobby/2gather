@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#19193d">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="stylesheet" href="/style.css">
+<title>2gather Rooms</title>
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header><nav><div class="word"><span class="logo" aria-hidden="true"></span>2gather <span>Rooms</span></div>
+<div class="row"><select id="lang" aria-label="언어 · Language"><option value="ko">한국어</option><option value="en">English</option></select>
+<button class="ghost" id="logout" hidden data-en="Sign out">로그아웃</button></div></nav></header>
+<main>
+<section id="signin" class="panel">
+  <div class="visual"><div class="screen" aria-hidden="true"><div class="circle"></div><div class="curve"></div><div class="play"></div><div class="bar"></div></div>
+    <h1 data-en="Pick up where you left off">함께 보던 장면부터</h1>
+    <p data-en="Invite friends to a room. Open your last Netflix episode on another device.">친구를 방에 초대하고, 다른 기기에서 넷플릭스의 마지막 재생 위치로 돌아가세요.</p>
+  </div>
+  <div id="access">
+  <form id="account">
+    <h2 data-en="Account">계정</h2>
+    <label><span data-en="Account name">계정 이름</span><input id="name" autocomplete="username" required maxlength="32" pattern="[A-Za-z0-9_\-]{3,32}"></label>
+    <small data-en="3–32 letters, digits, underscores or hyphens">영문, 숫자, 밑줄, 하이픈 3~32자</small>
+    <label><span data-en="Password">비밀번호</span><input type="password" id="password" autocomplete="current-password" minlength="12" maxlength="128" required></label>
+    <small data-en="Use at least 12 characters.">12자 이상 입력하세요.</small>
+    <label><span data-en="Device name (optional)">기기 이름 (선택)</span><input id="device" maxlength="40" placeholder="거실 노트북" data-placeholder="Living room laptop" autocomplete="off"></label>
+    <button class="primary" id="login" data-en="Sign in">로그인</button>
+    <button id="register" data-en="Create an account">계정 만들기</button>
+  </form>
+  <details id="forgot">
+    <summary data-en="Reset your password">비밀번호를 잊으셨나요?</summary>
+    <p data-en="Use the code saved before you lost access. All devices will be signed out.">미리 발급해 보관한 복구 코드를 사용하세요. 재설정하면 모든 기기에서 로그아웃됩니다.</p>
+    <form id="recover">
+      <label><span data-en="Account">계정 이름</span><input id="recoveryName" autocomplete="username" maxlength="32" required></label>
+      <label><span data-en="One-use recovery code">일회용 복구 코드</span><input type="password" id="recoveryCode" autocomplete="off" minlength="43" maxlength="43" required></label>
+      <label><span data-en="New password (12 or more characters)">새 비밀번호 (12자 이상)</span><input type="password" id="newPassword" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+      <button class="primary" data-en="Reset password">비밀번호 재설정</button>
+    </form>
+  </details>
+  </div>
+</section>
+<section id="desk" hidden>
+  <div class="heading"><div><small id="user"></small><h1 data-en="Watch rooms">시청방</h1></div>
+    <button id="refresh" data-en="Refresh">새로고침</button></div>
+  <section id="inbox" class="panel" hidden>
+    <strong role="status" id="inboxSummary"></strong>
+    <button id="review" data-en="Review invitations">요청 확인</button>
+  </section>
+  <div class="grid">
+    <div>
+      <form id="newRoom" class="inline panel">
+        <input id="roomLabel" placeholder="새 방 이름" data-placeholder="New room name" maxlength="60" required aria-label="방 이름 · Room name">
+        <button class="primary" data-en="+ Create room">＋ 방 만들기</button>
+      </form>
+      <section class="panel ticket" id="ticketBox" hidden>
+        <h2 data-en="Your one-use pass">내 일회용 입장권</h2>
+        <p data-en="Paste in 2gather on the Netflix website within 5 minutes. This pass is private. Each friend needs their own pass.">5분 안에 넷플릭스 웹의 2gather에 붙여넣으세요. 입장권을 공유하지 마세요. 친구도 본인 계정에서 따로 발급받습니다.</p>
+        <div class="inline"><input readonly id="ticket" aria-label="입장권 · Pass" autocomplete="off"><button id="copy" class="primary" data-en="Copy">복사</button></div>
+        <button class="link" id="hide" data-en="Hide">닫기</button>
+      </section>
+      <div id="cards"></div>
+    </div>
+    <div>
+      <section id="friendsBox" class="panel"><h2 data-en="Friends">친구</h2>
+        <form class="inline" id="request"><input id="friend" placeholder="친구 계정 이름" data-placeholder="Account name" required maxlength="32" aria-label="친구 이름 · Friend name">
+        <button data-en="Add">요청</button></form><div id="contacts"></div>
+        <details><summary data-en="Blocked accounts">차단 목록</summary>
+          <p data-en="Blocking ends your friendship and removes access to each other’s rooms. Rooms owned by others stay shared.">차단하면 친구 관계가 끝나고 서로 소유한 방에서 나갑니다. 제3자가 소유한 방에서는 계속 만날 수 있습니다.</p>
+          <form class="inline" id="blockUser"><input id="blockName" placeholder="차단할 계정" data-placeholder="Account to block" aria-label="차단할 계정 · Account" maxlength="32" required><button class="danger" data-en="Block">차단</button></form>
+          <div id="blocks"></div>
+        </details>
+      </section>
+      <details class="panel" id="vault"><summary data-en="Private guest room vault">일반 방 암호화 보관함</summary>
+        <p data-en="Use a separate passphrase of 16 characters or more. Unlock before editing. Save changes explicitly.">별도 암호를 16자 이상 입력하세요. 먼저 불러온 뒤 수정하고 저장하세요. 암호는 복구할 수 없습니다.</p>
+        <input id="passphrase" type="password" autocomplete="off" aria-label="보관함 암호 · Passphrase">
+        <div class="row"><button id="load" data-en="Unlock">불러오기</button><button id="save" data-en="Encrypt and save">암호화 저장</button></div>
+        <input id="label" aria-label="방 이름 · Name" placeholder="일반 방 이름" data-placeholder="Guest room name" maxlength="60">
+        <input id="invite" aria-label="방 초대 · Invite" placeholder="일반 방 초대 정보" data-placeholder="Guest invitation" autocomplete="off">
+        <button id="add" data-en="Add to vault">보관함에 추가</button>
+        <ul id="rooms"></ul>
+      </details>
+      <details class="panel">
+        <summary data-en="Account recovery">계정 복구</summary>
+        <p id="codeState"></p>
+        <p data-en="Store your code safely. It can reset your account password once. It cannot unlock the guest vault.">코드를 안전한 곳에 따로 보관하세요. 계정 비밀번호를 한 번 재설정할 수 있습니다. 보관함 암호는 복구할 수 없습니다.</p>
+        <form id="issueRecovery">
+          <label><span data-en="Current password">현재 비밀번호</span><input id="issuePassword" type="password" minlength="12" maxlength="128" autocomplete="current-password" required></label>
+          <button data-en="Generate recovery code">복구 코드 발급</button>
+        </form>
+        <div id="codeBox" hidden>
+          <p data-en="Shown only once. Hidden automatically in two minutes.">지금만 확인할 수 있습니다. 2분 후 화면에서 사라집니다.</p>
+          <input id="issuedCode" readonly autocomplete="off" aria-label="복구 코드 · Recovery code">
+          <button id="codeDone" class="primary" data-en="I saved it">보관 완료</button>
+        </div>
+      </details>
+      <details class="panel"><summary data-en="Devices and privacy">기기 및 개인정보</summary>
+        <p data-en="The trusted server stores room membership, the room key and one Netflix playback position per room. Guest vaults are encrypted in your browser.">신뢰하는 서버에 영구 방의 멤버, 방 키와 마지막 넷플릭스 재생 위치 한 건이 저장됩니다. 일반 방 보관함은 브라우저에서 별도로 암호화합니다.</p>
+        <div id="devices"></div>
+        <button id="logoutAll" class="danger" data-en="Sign out on all devices">모든 기기 로그아웃</button>
+        <form id="erase">
+          <p data-en="Deleting your account removes your vault and all rooms you own for everyone. Members of other rooms you joined need new passes.">계정을 삭제하면 본인의 보관함과 소유한 방이 모든 멤버에게서 삭제됩니다. 참여 중인 다른 방은 입장권을 다시 받아야 합니다.</p>
+          <input id="checkPassword" type="password" autocomplete="current-password" required minlength="12" maxlength="128" placeholder="현재 비밀번호" data-placeholder="Current password" aria-label="현재 비밀번호 · Current password">
+          <button class="danger" data-en="Delete account">계정 삭제</button>
+        </form>
+      </details>
+    </div>
+  </div>
+</section>
+<p id="status" role="status" aria-live="polite"></p>
+</main>
+</body></html>

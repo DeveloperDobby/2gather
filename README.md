@@ -1,145 +1,57 @@
-# 2gather — Watch Together (serverless, any site)
+<p align="center"><img src="pwa/logo.svg" width="78" height="78" alt="2gather"></p>
 
-Watch video in sync with friends in different places — on **any website**, not just one
-service. The **host** controls play, pause and seek, and everyone else's player
-automatically follows the host's timeline. 2gather detects **HLS / DASH / HTML5** streams
-on the page and keeps everyone at the same moment, including aligning **live** streams to
-the same wall-clock position.
+# 2gather
 
-**No backend to run.** The extension connects directly to a public **MQTT broker** over
-WebSocket and uses it purely as a message relay — there's no server code to deploy or
-maintain. Everyone keeps using **their own account** on whatever site they're watching;
-2gather only synchronizes *control signals* — play / pause / position — between each
-viewer's own browser. No video is ever shared or re-streamed.
+**각자 로그인한 웹 플레이어에서 친구와 같은 장면을 함께 봅니다.** 방장이 재생하거나 멈추고, 다른 구간으로 이동하면 참여자의 플레이어도 따라갑니다. 초대 코드로 바로 시작하거나 직접 운영하는 Rooms 서버에 방을 저장할 수 있습니다.
 
+**v3.0.0-beta.1** · [설치와 사용](docs/INSTALL.md) · [변경 내역](CHANGELOG.md) · [검증 결과](docs/TEST-RESULTS.md) · [로드맵](ROADMAP.md)
+
+## 처음 함께 보기
+
+1. GitHub의 **Releases → v3.0.0-beta.1**에서 브라우저에 맞는 파일 하나를 받습니다. 직접 빌드할 때는 아래 명령을 사용하세요.
+2. 두 사람 모두 각자 넷플릭스 웹에 로그인하고 프로필을 선택합니다. 방장이 재생 페이지에서 **2gather → 새 코드 → 방 참여**를 누르고 **초대 정보 복사**로 코드를 비공개로 보냅니다.
+3. 참여자는 넷플릭스 웹에서 코드를 붙여 넣고 **방 참여**를 누릅니다. 자동 열기가 켜져 있으면 해당 작품을 같은 탭에서 한 번 엽니다. 브라우저가 자동 재생을 막으면 **방장에 맞춰 재생**을 누릅니다.
+
+**서로 다른 국가에서도 각 계정이 같은 회차를 재생할 수 있어야 합니다.** 2gather는 지역 제한을 해제하지 않으며 영상이나 로그인 쿠키를 다른 참여자에게 보내지 않습니다. 재생할 수 없는 작품은 방에서 다른 후보를 고르고 투표할 수 있습니다.
+
+## 어떤 파일을 받을까요?
+
+| 사용 환경 | 릴리스 파일 | 시작 방법 |
+|---|---|---|
+| Chrome·Edge 일반판 | `2gather-chromium-3.0.0-beta.1.zip` | 압축을 풀고 확장 프로그램 개발자 모드에서 폴더를 로드합니다. |
+| Tampermonkey | `2gather-3.0.0-beta.1.user.js` | 새 스크립트에 저장하고 시청 사이트 접근을 허용합니다. |
+| Safari 웹 확장 개발 | `2gather-safari-3.0.0-beta.1.zip` | Mac에서 [변환과 서명](docs/RELEASE.md)이 필요합니다. iPhone에 ZIP을 직접 설치할 수 없습니다. |
+| Chrome·Edge 데스크톱 Connect | `2gather-connect-3.0.0-beta.1.zip` | [자체 중계 서버](relay/README.md)를 운영하고 기기별로 승인할 때 사용합니다. |
+| 소스와 빌드 결과 전체 | `2gather-universal-3.0.0-beta.1.zip` | 압축을 푼 뒤 `dist/`에서 한 가지 클라이언트를 선택합니다. |
+
+한 프로필에서 여러 판을 동시에 켜지 마세요. 일반판은 HTTPS 웹페이지와 로컬 시험 주소에서 동작하며 브라우저의 프록시를 변경하지 않습니다. **Connect**는 승인한 중계를 사용할 때 프로필의 프록시 설정을 일시 변경합니다. 같은 프로필의 다른 넷플릭스 탭에도 영향을 줍니다. 퇴장 후 [해제와 복원 방법](relay/README.md)을 확인하세요.
+
+## 기능과 한계
+
+- **같이 보기** — 넷플릭스·YouTube·치지직·SOOP의 주소를 식별하고 표준 HTML5 플레이어의 재생 위치를 맞춥니다. 작품 자동 열기는 넷플릭스 웹에서만 지원합니다. 네이티브 앱으로 전환되면 제어할 수 없습니다.
+- **일반 방** — 기본 공개 MQTT 브로커 또는 직접 설정한 브로커를 사용합니다. 채팅, 이모지, 시청 대기열, 방장 양도를 지원합니다. 초대 코드는 방의 비밀 키이므로 공개하지 마세요.
+- **[Rooms](docs/PWA.md)** — 직접 설치하는 선택형 서버와 관리 화면입니다. 친구 초대, 영구 방, 기기 간 이어보기, 계정 복구를 지원합니다. 운영자가 방 키와 마지막 시청 정보를 관리합니다.
+- **[베타 측정](docs/PILOT.md)** — 재생 오차를 구간별로 기록하고 로컬 HTML 도구에서 비교합니다. 실제 국가 간 시청, iOS 실기기, 스토어 심사는 아직 확인하지 않았습니다.
+
+## 소스에서 빌드
+
+프로젝트 루트에서 Python 3.11 이상을 사용합니다. 브라우저용 클라이언트 빌드에는 별도 패키지 설치가 필요 없습니다.
+
+```sh
+python3 scripts/build.py
 ```
- ┌────────────┐  play/pause/seek   ┌──────────────┐   state/control  ┌────────────┐
- │  Host's    │ ─────────────────▶ │  Public MQTT │ ───────────────▶ │  Members'  │
- │  video     │   publish topic    │  broker      │   subscribe      │  video     │
- │  player    │ ◀───────────────── │  (relay only)│ ◀─────────────── │  players   │
- └────────────┘                    └──────────────┘                  └────────────┘
-       every client connects directly to the broker; no 2gather server exists
-```
 
-## Project layout
+생성된 `dist/chromium/` 폴더를 로드하거나 `dist/2gather.user.js`를 설치합니다. 서버와 테스트 환경은 [기여 안내](CONTRIBUTING.md), 저장소 등록과 사전 릴리스는 [GitHub 배포 안내](docs/PUBLISH.md)를 참고하세요.
 
-```
-2gather/
-└── extension/                  # Chrome extension (Manifest V3) — this is the whole app
-    ├── manifest.json
-    ├── inject.js               # MAIN world: universal media controller (any <video>)
-    ├── content.js              # ISOLATED world: MQTT client + sync + host election
-    ├── background.js           # service worker: default settings
-    ├── popup.html / .css / .js # room UI
-    ├── lib/mqtt.min.js         # bundled MQTT.js client (no remote code at runtime)
-    └── icons/
-```
+| 경로 | 내용 |
+|---|---|
+| [src](src/) · [icons](icons/) · [vendor](vendor/) | 플레이어, 방 동기화, 브라우저 UI와 내장 라이브러리 |
+| [pwa](pwa/) · [relay](relay/) | Rooms와 선택형 Connect 중계 서버 |
+| [scripts](scripts/) · [tests](tests/) | 빌드, 배포, 자동화 검사와 부하 시험 |
+| [docs](docs/) | 설치, 이전, 운영, 시험, 배포 절차 |
 
-## How it works
+## 보안과 출처
 
-- **inject.js** runs inside the page and drives the underlying HTML5 `<video>` element, so
-  it works on any site. It automatically:
-  - picks the main video when a page has several (prefers the one that's playing / largest /
-    longest);
-  - **detects the stream kind** — `hls` (`.m3u8`), `dash` (`.mpd`), `progressive`, or plain
-    `native` — including library-driven playback via `hls.js`, `dash.js`, `shaka` or
-    `video.js`;
-  - detects **live** streams and, when the stream carries wall-clock timing, reads the
-    absolute **playback epoch** (`hls.js` `playingDate`, `dash.js` `timeAsUTC()`, or the
-    native `video.getStartDate()`), so live viewers can be aligned to the *same moment*
-    rather than to each client's own buffer offset.
-  - Sites with a richer native API (e.g. Netflix) are still used when available, as an
-    enhancement on top of the generic path.
-- **content.js** opens an MQTT connection to the broker and joins a *room*, which is just
-  a set of topics under `2gather/<ROOM>`:
+[보안 문제 신고](SECURITY.md) · [원본과 제3자 고지](THIRD_PARTY_NOTICES.md)
 
-  | Topic | Retained | Direction | Payload |
-  |-------|----------|-----------|---------|
-  | `…/state` | yes | host → all (1s heartbeat) | `{ isPlaying, time, kind, live, epoch, ts }` |
-  | `…/control` | no | host → all (instant) | `{ action, time, epoch, live, kind, ts }` |
-  | `…/host` | yes | anyone | designated host's id |
-  | `…/hostreq` | no | member → host | `{ from, name }` (ask for control) |
-  | `…/hostresp` | no | host → member | `{ to, accepted }` (approve / deny) |
-  | `…/presence/<id>` | yes | each client | display name (cleared on leave) |
-
-- **Host election is client-side and deterministic:** if the designated host
-  (`…/host`) is online, they're the host; otherwise the present member with the smallest
-  client id wins. The first person in a room therefore becomes host automatically, and if
-  the host leaves, the next member takes over — no coordination needed.
-- **Handing over control is request/approve, not a silent takeover.** A member presses
-  **Request host control**, which sends a request to the current host; the host sees a prompt
-  and chooses **Accept** or **Deny**. Only on acceptance is the requester designated as the
-  new host (via the retained `…/host` topic). Requests time out if the host doesn't respond.
-- **Members follow the host** by matching play/pause and re-seeking only when they drift
-  more than ~1.5s (with a small allowance for relay latency). For **VOD** the timeline
-  position is used directly; for **live** streams 2gather aligns by the absolute epoch when
-  both sides expose one, falling back to the timeline otherwise. The retained `…/state`
-  message means anyone who joins late immediately lines up with the current position.
-
-## 1. Load the extension (Chrome / Edge)
-
-You can either download a packaged build or use the source folder directly.
-
-**Option A — download from Releases (easiest):**
-
-1. Open the repo's **Releases** page and download the latest
-   `2gather-extension-<version>.zip`.
-2. Unzip it.
-3. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and
-   select the unzipped folder.
-
-**Option B — from source:**
-
-1. Open `chrome://extensions`.
-2. Enable **Developer mode** (top-right).
-3. Click **Load unpacked** and select the `extension/` folder.
-
-That's it — there's nothing else to install or start.
-
-### Cutting a release (maintainers)
-
-Releases are produced by `.github/workflows/release.yml`, which zips `extension/` and
-attaches it to a GitHub Release. The zip is uploaded **only as a Release asset** — the
-workflow does not use `actions/upload-artifact`, so it consumes no Actions storage. Trigger
-it by pushing a tag (e.g. `git tag v1.1.0 && git push origin v1.1.0`) or by running the
-**Release extension** workflow manually from the Actions tab.
-
-## 2. Watch together
-
-1. Everyone opens **the same video page** (same title / stream) on their own account.
-2. Each person clicks the **2gather** toolbar icon, enters a name and the same **room code**
-   (the popup suggests a random one — share it with your friends), and clicks **Join room**.
-   The popup shows the detected stream type (HLS / DASH / live) for the current tab.
-3. The first to join is the **Host**. The host presses play — everyone else follows.
-4. The host can pause and seek at any time; members re-sync automatically.
-5. To take over, a member presses **Request host control**; the current host gets a prompt
-   and can **Accept** or **Deny**. Control only moves when the host accepts.
-
-## Privacy & the public broker
-
-By default 2gather uses the public test broker `wss://broker.emqx.io:8084/mqtt`. Public
-brokers are **shared and unauthenticated**, so anyone who knows (or guesses) your room code
-could join or observe the room. For a movie night that's low-risk, but:
-
-- Use a **hard-to-guess room code** (the popup generates one for you).
-- For private or more reliable sessions, point everyone at your own broker via the popup's
-  **Advanced → MQTT broker** field. Good options:
-  - A free hosted broker (e.g. **HiveMQ Cloud** free tier) with `wss://` credentials.
-  - **HiveMQ public broker**: `wss://broker.hivemq.com:8884/mqtt`
-  - Your own [Mosquitto](https://mosquitto.org/) / [EMQX](https://www.emqx.io/) instance
-    with WebSocket + TLS enabled.
-
-## Notes & limitations
-
-- Everyone must be able to play the title themselves on their own account/site; no video is
-  shared between users.
-- Sync targets the host's position within ~1–1.5s; exact frame accuracy isn't guaranteed.
-- Video that lives inside a cross-origin `<iframe>` (some embedded players) isn't reachable;
-  open the video's own page when possible.
-- Live alignment by absolute time needs the player to expose program timing; when it
-  doesn't, 2gather falls back to timeline-based sync.
-- Public brokers can rate-limit or drop connections; switch brokers if sync feels flaky.
-
-## License
-
-MIT
+원본 1.3.0 README에는 MIT가 표시되어 있습니다. 원본에 별도 라이선스 파일이 없어 이 베타 전체에 적용할 라이선스와 저작권 표기는 확정하지 않았습니다.

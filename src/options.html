@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-en="2gather Connect · Relay settings">2gather Connect · 중계 설정</title>
+  <link rel="stylesheet" href="options.css">
+  <script src="options.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><span class="mark" aria-hidden="true">▶</span>2gather <span class="brand">Connect</span></header>
+    <h1 data-en="Room connection settings">시청방 연결 설정</h1>
+    <p class="intro" data-en="Register a relay for this browser. Playback depends on title availability for your Netflix account.">방 참여 시 사용할 중계 서버를 이 브라우저에 등록하세요. 넷플릭스가 현재 계정에 제공하는 작품만 재생할 수 있습니다.</p>
+    <section class="summary" aria-label="현재 연결 정보">
+      <div><span class="dot" id="dot"></span><strong id="status" data-en="Checking status">상태 확인 중</strong></div>
+      <p id="server"></p>
+      <button class="outline" type="button" id="stop" data-en="Restore now">즉시 복원</button>
+    </section>
+    <form id="form">
+      <h2 data-en="Approved relay">승인할 중계 서버</h2>
+      <label for="url" data-en="Server address">서버 주소</label>
+      <input type="url" id="url" required placeholder="https://relay.example.org:8443" spellcheck="false" autocapitalize="off" autocomplete="off">
+      <label for="token" data-en="Device key">기기 키</label>
+      <input type="password" id="token" minlength="43" maxlength="43" required placeholder="서버 관리자가 발급한 43자 키" autocomplete="off">
+      <p class="sub" data-en="This extension stores the device key locally. Keep it separate from the room invitation. Only register a server you or a trusted operator control.">기기 키는 이 확장 프로그램의 로컬 저장소에 저장됩니다. 초대 코드와 구분해서 보관하고, 본인이나 신뢰할 수 있는 관리자가 운영하는 서버만 등록하세요.</p>
+      <aside>
+        <h3 data-en="Before you approve">연결을 승인하기 전에</h3>
+        <ul>
+          <li data-en="During a session, all Netflix tabs in this profile use the relay. The operator can see your IP address, destination domains and traffic volume.">시청 중에는 이 프로필의 모든 탭에서 넷플릭스 관련 트래픽이 중계됩니다. 중계 서버는 접속 IP, 대상 도메인과 트래픽 양을 알 수 있습니다.</li>
+          <li data-en="Other sites connect directly. Use a dedicated profile. Do not enable this on managed devices or when a system proxy is required.">다른 사이트는 직접 연결합니다. 시스템 프록시를 사용하거나 조직이 관리하는 기기에서는 활성화하지 마세요. 전용 브라우저 프로필을 권장합니다.</li>
+          <li data-en="Leaving the room or closing the tab restores settings. You can opt out of the relay before joining.">방 퇴장과 탭 종료 시 설정을 복원합니다. 중계 연결이 필요 없으면 방 참여 전에 체크를 해제하세요.</li>
+        </ul>
+      </aside>
+      <label class="check"><input type="checkbox" id="consent" required><span data-en="I approve this route for this profile only.">이 프로필에서만 위 경로를 사용하도록 승인합니다.</span></label>
+      <button class="primary" id="save" type="submit" data-en="Verify and register">서버 확인 후 등록</button>
+      <button class="link" type="button" id="forget" data-en="Remove registration">등록 해제</button>
+    </form>
+    <p id="notice" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>
