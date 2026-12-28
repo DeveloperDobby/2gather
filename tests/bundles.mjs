@@ -515,3 +515,44 @@ test('a redirected Safari viewer can rejoin a room without retrying an unavailab
   assert(tab.empty());
   assert.equal(lobby.fields.launch.dataset.online,'true');
 });
+
+// The Chromium smoke test starts with both HTML5 players paused. A room
+// can be online before the member knows its leader or can seek in the clip.
+test('userscript follows a paused HTML5 seek once the media range becomes available', async t => {
+  const bus = relay(), now = { value: Date.now() };
+  const make = id => page({ kind: 'tm', tab: tabAPI('tm', id, now),
+    url: 'https://2gather.test/index.html', bus, now });
+  const host = make(1), guest = make(2);
+  t.after(() => { host.close(); guest.close(); });
+  await wait(1);
+  host.fields.name.value = 'Alice';
+  host.fields.new.onclick();
+  host.fields.join.onclick();
+  await host.online();
+  now.value += 2000;
+  host.tick();
+  assert.match(host.fields.status.textContent, /방장/);
+  guest.fields.code.value = host.fields.code.value;
+  guest.fields.name.value = 'Bob';
+  guest.fields.join.onclick();
+  await guest.online();
+  now.value += 2000;
+  host.tick();
+  await until(() => guest.fields.members.children.some(li => li.textContent.includes('Alice ★')),
+    'Alice was not elected as leader');
+  guest.video.seekable.length = 0;
+  host.video.currentTime = 20;
+  now.value += 1000;
+  host.tick();
+  await until(() => /Outside seekable range/.test(guest.fields.notice.textContent),
+    () => 'Expected range guard. ' + guest.fields.notice.textContent);
+  assert.equal(guest.video.currentTime, 0);
+  guest.video.seekable.length = 1;
+  now.value += 1000;
+  host.tick();
+  await until(() => guest.video.currentTime === 20, () => guest.fields.notice.textContent);
+  assert.equal(guest.video.paused, true);
+  assert.equal(guest.video.calls, 0);
+  assert.deepEqual(guest.urls, []);
+  assert.equal(guest.fields.notice.textContent, '');
+});

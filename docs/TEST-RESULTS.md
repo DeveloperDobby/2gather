@@ -1,14 +1,18 @@
 # 2gather 3.0.0-beta.1 검증 결과
 
-**로컬 자동화 검사 115건 통과** · 2026년 12월 28일 · Node.js 24.24.0, Python 3.12.16, websockets 16.0, Linux JavaScriptCore 4.1과 OpenSSL CLI를 사용했습니다.
+**로컬 자동화 검사 116건 통과** · 2026년 12월 28일 · Node.js 24.24.0, Python 3.12.16, websockets 16.0, Linux JavaScriptCore 4.1과 OpenSSL CLI를 사용했습니다.
 
 | 검사 | 통과 | 검증 내용 |
 |---|---:|---|
-| [JavaScript 및 빌드 통합](../tests/) | 82/82 | MQTT, 모의 브라우저, Safari·Tampermonkey 탭, Connect 복원, 작품 투표, 홈 복귀, 진단, 분석 도구, 계정 화면 |
+| [JavaScript 및 빌드 통합](../tests/) | 83/83 | MQTT, 일시 정지 중 탐색 범위 복구와 20초 위치 동기화, 모의 브라우저, Safari·Tampermonkey 탭, Connect 복원, 작품 투표, 홈 복귀, 진단, 분석 도구, 계정 화면 |
 | [JavaScriptCore](../tests/javascriptcore_test.py) | 3/3 | 클라이언트와 분석기 구문, VOD 탐색과 광고 대기, 재생 안내와 측정 계산 |
 | [Rooms 및 계정](../tests/managed_test.py) | 16/16 | 실제 로컬 HTTPS·WSS, 로그인 복구, 차단과 초대, 기기 회수, 계정 삭제, 이전 DB와 백업, 재접속과 전환 |
 | [중계 서버](../tests/relay_test.py) | 12/12 | 로컬 TLS, 등록 키, 폐기·만료, 승인 범위·동시 접속, 터널 왕복과 서버 실행 명령 |
 | [보관함](../tests/vault_test.py) | 2/2 | 계정별 분리, 인증과 저장 충돌 |
+
+## 웹 배포 수정판 검사
+
+이전 `extension/` 파일 11개를 Git에 남긴 상태로 패키징을 재현했습니다. 베타의 필수 파일 누락과 그 밖의 예상하지 못한 파일은 계속 오류로 처리합니다. 일반 HTML5 방에서 탐색 범위가 늦게 준비되는 경우를 번들 모의 시험에 추가했습니다. 이 결과에는 실제 Chromium·WebKit 실행이 포함되지 않습니다.
 
 ## 별도 부하 및 네트워크 검사
 

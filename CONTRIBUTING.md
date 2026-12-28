@@ -34,7 +34,7 @@ JavaScriptCore가 없으면 해당 검사는 건너뜁니다. Ubuntu 24.04에서
 ```sh
 python3 -m pip install playwright==1.62.0
 python3 -m playwright install --with-deps chromium webkit
-CHROMIUM_PATH='' python3 tests/browser.py
+python3 tests/browser.py
 python3 tests/mobile_web.py
 ```
 
@@ -48,10 +48,10 @@ python3 tests/mobile_web.py
 
 ```sh
 git status --short
-git -c core.quotepath=false ls-files | LC_ALL=C sort > scripts/source-files.txt
+git -c core.quotepath=false ls-files -- . ':(exclude)extension/**' | LC_ALL=C sort > scripts/source-files.txt
 git add scripts/source-files.txt
 git diff --cached --check
 python3 scripts/package_connect.py
 ```
 
-패키징은 Git이 추적하는 경로와 `scripts/source-files.txt`를 비교합니다. Git 정보가 없는 소스 ZIP에서도 같은 목록을 사용합니다. 새 파일 유형을 배포할 때는 `scripts/package_connect.py`의 허용 경로와 확장자도 검토하세요. 변경된 파일의 실제 내용은 작업 폴더에서 읽으므로 배포 전에는 커밋과 작업 폴더가 일치해야 합니다.
+패키징은 Git이 추적하는 경로와 `scripts/source-files.txt`를 비교합니다. 이전 1.x판의 최상위 `extension/` 폴더는 비교와 배포에서 제외합니다. Git 정보가 없는 소스 ZIP에서도 같은 목록을 사용합니다. 새 파일 유형을 배포할 때는 `scripts/package_connect.py`의 허용 경로와 확장자도 검토하세요. 변경된 파일의 실제 내용은 작업 폴더에서 읽으므로 배포 전에는 커밋과 작업 폴더가 일치해야 합니다.

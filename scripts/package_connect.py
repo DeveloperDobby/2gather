@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path, PurePosixPath
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -54,9 +55,18 @@ def source_inventory():
         raise ValueError("The source inventory must be sorted and unique")
     if (BASE / ".git").exists():
         tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=BASE)
-        diff = set(names) ^ set(tracked.decode("utf-8").strip("\0").split("\0"))
-        if diff:
-            raise ValueError(f"Review staged files and scripts/source-files.txt: {sorted(diff)}")
+        tracked_paths = set(tracked.decode("utf-8").split("\0")) - {""}
+        # A web upload over 1.x leaves the original extension tree in Git.
+        # It is never an input to the beta, even in a working tree with both versions.
+        legacy = {path for path in tracked_paths if path.startswith("extension/")}
+        if legacy:
+            print(f"Excluding {len(legacy)} legacy extension/ files from the beta.", file=sys.stderr)
+        expected = set(names)
+        missing = expected - tracked_paths
+        unexpected = tracked_paths - legacy - expected
+        if missing or unexpected:
+            raise ValueError("Review scripts/source-files.txt against tracked files. "
+                             f"Missing: {sorted(missing)}. Unexpected: {sorted(unexpected)}")
     root_files = {".gitignore", ".gitattributes", "LICENSE", "LICENSE.md", "VERSION", "README.md", "CHANGELOG.md",
                   "ROADMAP.md", "SECURITY.md", "CONTRIBUTING.md", "THIRD_PARTY_NOTICES.md"}
     groups = {".github", "docs", "companion", "icons", "pwa", "relay", "scripts",
