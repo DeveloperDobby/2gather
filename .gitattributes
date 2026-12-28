@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.png binary
+*.zip binary
+vendor/mqtt.min.js -text linguist-vendored=true
